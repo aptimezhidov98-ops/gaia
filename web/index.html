@@ -8,11 +8,21 @@
   html, body { margin: 0; height: 100%; background: #05070d; overflow: hidden;
     font-family: system-ui, sans-serif; color: #e8eef7; }
   #app { position: fixed; inset: 0; }
+  #loading { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 18px; }
   canvas { touch-action: none; display: block; }
 </style>
 </head>
 <body>
 <div id="app"></div>
+<div id="loading">Загрузка…</div>
+<script>
+window.addEventListener("error", function (e) {
+  var d = document.createElement("div");
+  d.style.cssText = "position:fixed;top:0;left:0;right:0;padding:12px;background:#7a1f1f;color:#fff;font:14px sans-serif;z-index:9";
+  d.textContent = "Ошибка: " + e.message;
+  document.body.appendChild(d);
+});
+</script>
 <script src="gaia.js"></script>
 </body>
 </html>
