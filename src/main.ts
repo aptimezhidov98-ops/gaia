@@ -6,6 +6,7 @@ import { createHud } from "./ui/hud.ts";
 
 const SURFACE_NAMES = { sea: "море", plain: "равнина", mountains: "горы" } as const;
 
+document.getElementById("loading")?.remove();
 const root = document.getElementById("app");
 if (!root) throw new Error("Нет элемента #app");
 
