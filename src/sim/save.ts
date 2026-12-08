@@ -1,0 +1,181 @@
+// Сохранение и загрузка (архитектурный документ, п. 10).
+// Сохраняется только то, что нельзя восстановить само: настройки мира, часы,
+// скорость и состояние генератора случайных чисел. Сам мир (сетка, карта)
+// строится заново по настройкам и всегда получается одинаковым.
+// Работа с реальным хранилищем браузера подключается позже через интерфейс SaveStorage.
+
+import { cellCount } from "./grid.ts";
+import { GameClock, type ClockState, type Speed } from "./clock.ts";
+import { Rng } from "./random.ts";
+import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
+
+/** Номер версии формата. Растёт, когда формат сохранения меняется. */
+export const SAVE_FORMAT_VERSION = 1;
+/** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
+export const MIN_SUPPORTED_VERSION = 1;
+
+export interface SaveData {
+  version: number;
+  /** Начальное число случайности партии. */
+  seed: number;
+  settings: WorldSettings;
+  clock: ClockState;
+  /** Текущее состояние генератора случайных чисел. */
+  rngState: number;
+}
+
+export type LoadResult =
+  | { ok: true; data: SaveData; filled: string[] }
+  | { ok: false; reason: "invalid" | "too_old" | "too_new" | "empty"; message: string };
+
+const SPEEDS: Speed[] = ["pause", "normal", "slow", "medium", "fast"];
+
+const DEFAULT_SEED = 1;
+const DEFAULT_CLOCK: ClockState = { hours: 0, speed: "pause" };
+
+function isInt(x: unknown, min = -Infinity, max = Infinity): x is number {
+  return typeof x === "number" && Number.isInteger(x) && x >= min && x <= max;
+}
+
+function isObject(x: unknown): x is Record<string, unknown> {
+  return typeof x === "object" && x !== null && !Array.isArray(x);
+}
+
+const invalid = (message: string): LoadResult => ({ ok: false, reason: "invalid", message });
+
+/** Собирает сохранение из живых объектов. */
+export function captureState(
+  seed: number,
+  settings: WorldSettings,
+  clock: GameClock,
+  rng: Rng,
+): SaveData {
+  return {
+    version: SAVE_FORMAT_VERSION,
+    seed,
+    settings: { ...settings },
+    clock: clock.getState(),
+    rngState: rng.getState(),
+  };
+}
+
+/** Поднимает мир, часы и генератор из сохранения. */
+export function restoreState(data: SaveData): { world: World; clock: GameClock; rng: Rng } {
+  const clock = new GameClock();
+  clock.setState(data.clock);
+  const rng = new Rng(data.seed);
+  rng.setState(data.rngState);
+  return { world: createWorld(data.settings), clock, rng };
+}
+
+export function serializeSave(data: SaveData): string {
+  return JSON.stringify(data);
+}
+
+/**
+ * Читает сохранение. Недостающие поля заполняются значениями по умолчанию
+ * (список заполненных возвращается), слишком старое или слишком новое не открывается молча.
+ */
+export function parseSave(text: string): LoadResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return invalid("Файл сохранения повреждён и не может быть прочитан.");
+  }
+  if (!isObject(raw) || !isInt(raw.version, 0)) {
+    return invalid("Это не похоже на сохранение GAIA: нет номера версии.");
+  }
+  if (raw.version > SAVE_FORMAT_VERSION) {
+    return {
+      ok: false,
+      reason: "too_new",
+      message: "Сохранение сделано в более новой версии игры. Обновите игру, чтобы открыть его.",
+    };
+  }
+  if (raw.version < MIN_SUPPORTED_VERSION) {
+    return {
+      ok: false,
+      reason: "too_old",
+      message: "Сохранение слишком старое: обновить его нельзя, поэтому игра его не открывает.",
+    };
+  }
+
+  const filled: string[] = [];
+
+  // seed
+  let seed = DEFAULT_SEED;
+  if (raw.seed === undefined) filled.push("seed");
+  else if (isInt(raw.seed, 0, 4294967295)) seed = raw.seed;
+  else return invalid("В сохранении неверное начальное число случайности.");
+
+  // настройки мира
+  const rawSettings = raw.settings === undefined ? {} : raw.settings;
+  if (!isObject(rawSettings)) return invalid("В сохранении неверные настройки мира.");
+  const settings: WorldSettings = { ...DEFAULT_SETTINGS };
+  for (const key of ["frequency", "regionCount", "blockCount"] as const) {
+    const value = rawSettings[key];
+    if (value === undefined) filled.push(`settings.${key}`);
+    else if (isInt(value, 1)) settings[key] = value;
+    else return invalid(`В сохранении неверное значение «${key}».`);
+  }
+  if (
+    settings.blockCount < 6 ||
+    settings.blockCount > 8 ||
+    settings.regionCount > cellCount(settings.frequency)
+  ) {
+    return invalid("В сохранении недопустимые настройки мира.");
+  }
+
+  // часы
+  const rawClock = raw.clock === undefined ? {} : raw.clock;
+  if (!isObject(rawClock)) return invalid("В сохранении неверные игровые часы.");
+  const clock: ClockState = { ...DEFAULT_CLOCK };
+  if (rawClock.hours === undefined) filled.push("clock.hours");
+  else if (isInt(rawClock.hours, 0)) clock.hours = rawClock.hours;
+  else return invalid("В сохранении неверное игровое время.");
+  if (rawClock.speed === undefined) filled.push("clock.speed");
+  else if (typeof rawClock.speed === "string" && SPEEDS.includes(rawClock.speed as Speed)) {
+    clock.speed = rawClock.speed as Speed;
+  } else return invalid("В сохранении неверная скорость времени.");
+
+  // генератор случайных чисел
+  let rngState = new Rng(seed).getState();
+  if (raw.rngState === undefined) filled.push("rngState");
+  else if (isInt(raw.rngState, 0, 4294967295)) rngState = raw.rngState;
+  else return invalid("В сохранении неверное состояние генератора случайных чисел.");
+
+  return {
+    ok: true,
+    data: { version: SAVE_FORMAT_VERSION, seed, settings, clock, rngState },
+    filled,
+  };
+}
+
+/** Простое хранилище «ключ: текст». В браузере его заменит обёртка над localStorage. */
+export interface SaveStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
+export class MemoryStorage implements SaveStorage {
+  private items = new Map<string, string>();
+  get(key: string): string | null {
+    return this.items.get(key) ?? null;
+  }
+  set(key: string, value: string): void {
+    this.items.set(key, value);
+  }
+}
+
+export function saveGame(storage: SaveStorage, slot: string, data: SaveData): void {
+  storage.set(slot, serializeSave(data));
+}
+
+export function loadGame(storage: SaveStorage, slot: string): LoadResult {
+  const text = storage.get(slot);
+  if (text === null) {
+    return { ok: false, reason: "empty", message: "В этой ячейке сохранения ничего нет." };
+  }
+  return parseSave(text);
+}
