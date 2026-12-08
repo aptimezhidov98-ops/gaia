@@ -1,5 +1,6 @@
 import { buildGrid, type Cell } from "./grid.ts";
 import { partition } from "./partition.ts";
+import { buildTerrain, type Terrain } from "./terrain.ts";
 
 export interface Region {
   id: number;
@@ -16,6 +17,8 @@ export interface Block {
 
 export interface World {
   cells: Cell[];
+  /** Высота, тип поверхности и доля суши для каждой ячейки (по номеру ячейки). */
+  terrain: Terrain[];
   /** Для каждой ячейки: номер её региона. */
   regionOfCell: number[];
   regions: Region[];
@@ -71,5 +74,5 @@ export function createWorld(settings: WorldSettings = DEFAULT_SETTINGS): World {
     regions: regions.filter((r) => r.block === id).map((r) => r.id),
   }));
 
-  return { cells, regionOfCell, regions, blocks };
+  return { cells, terrain: buildTerrain(cells), regionOfCell, regions, blocks };
 }
