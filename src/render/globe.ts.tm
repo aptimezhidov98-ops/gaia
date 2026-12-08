@@ -1,0 +1,153 @@
+// Глобус: рисует ячейки планеты, вращается, приближается, выбирает ячейку.
+// Только отображение: ничего не считает и в расчёты не вмешивается.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { World } from "../sim/world.ts";
+import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
+import { cellColor, mix, SELECTED, WHITE } from "./palette.ts";
+
+export class Globe {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private colors: THREE.BufferAttribute;
+  private ranges: { start: number; count: number }[] = [];
+  private selected: number | null = null;
+  private world: World;
+  private container: HTMLElement;
+  private onSelect: (cellId: number | null) => void;
+  private onFrame: (realSeconds: number) => void;
+  private lastTime = performance.now();
+
+  constructor(
+    container: HTMLElement,
+    world: World,
+    onSelect: (cellId: number | null) => void,
+    onFrame: (realSeconds: number) => void,
+  ) {
+    this.container = container;
+    this.world = world;
+    this.onSelect = onSelect;
+    this.onFrame = onFrame;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x05070d);
+    container.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    this.camera.position.set(0, 0.8, 3.2);
+
+    // Геометрия: каждая ячейка это веер треугольников от центра к углам.
+    const positions: number[] = [];
+    const indices: number[] = [];
+    world.cells.forEach((cell) => {
+      const corners = cellCorners(world.cells, cell.id);
+      const base = positions.length / 3;
+      positions.push(...cell.position);
+      for (const c of corners) positions.push(...c);
+      for (let i = 0; i < corners.length; i++) {
+        indices.push(base, base + 1 + i, base + 1 + ((i + 1) % corners.length));
+      }
+      this.ranges[cell.id] = { start: base, count: corners.length + 1 };
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+    this.colors = new THREE.BufferAttribute(new Float32Array(positions.length), 3);
+    geometry.setAttribute("color", this.colors);
+    geometry.setIndex(indices);
+    const material = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    this.scene.add(new THREE.Mesh(geometry, material));
+    this.recolor();
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enablePan = false;
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 1.5;
+    this.controls.maxDistance = 6;
+
+    this.setupPicking();
+    window.addEventListener("resize", () => this.resize());
+    this.resize();
+    requestAnimationFrame(() => this.frame());
+  }
+
+  /** Выбрать ячейку программно (или снять выбор). */
+  select(cellId: number | null): void {
+    this.selected = cellId;
+    this.recolor();
+    this.onSelect(cellId);
+  }
+
+  private recolor(): void {
+    const { terrain, regionOfCell } = this.world;
+    const sel = this.selected;
+    for (let id = 0; id < terrain.length; id++) {
+      let color = cellColor(terrain[id]);
+      if (sel !== null) {
+        if (id === sel) color = SELECTED;
+        else if (regionOfCell[id] === regionOfCell[sel]) color = mix(color, WHITE, 0.3);
+      }
+      const { start, count } = this.ranges[id];
+      for (let v = start; v < start + count; v++) {
+        this.colors.setXYZ(v, color[0], color[1], color[2]);
+      }
+    }
+    this.colors.needsUpdate = true;
+  }
+
+  private setupPicking(): void {
+    const canvas = this.renderer.domElement;
+    const raycaster = new THREE.Raycaster();
+    const sphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1);
+    let down: { x: number; y: number; t: number } | null = null;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const quick = performance.now() - down.t < 500;
+      down = null;
+      if (moved > 6 || !quick) return; // это было вращение, а не касание
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(ndc, this.camera);
+      const hit = raycaster.ray.intersectSphere(sphere, new THREE.Vector3());
+      if (!hit) {
+        this.select(null);
+        return;
+      }
+      this.select(nearestCell(this.world.cells, [hit.x, hit.y, hit.z] as Vec));
+    });
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private frame(): void {
+    const now = performance.now();
+    const dt = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+    this.onFrame(dt);
+    // Чем ближе камера, тем медленнее вращение, чтобы можно было целиться.
+    const dist = this.camera.position.length();
+    this.controls.rotateSpeed = 0.2 + (0.4 * (dist - 1.5)) / 4.5;
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    requestAnimationFrame(() => this.frame());
+  }
+}
