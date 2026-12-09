@@ -1,0 +1,51 @@
+// Что делают кнопки «Сохранить» и «Загрузить». Отдельно от экрана, чтобы проверять тестами.
+import { calendarOf, type GameClock } from "../sim/clock.ts";
+import type { Rng } from "../sim/random.ts";
+import { captureState, loadGame, saveGame, type SaveStorage } from "../sim/save.ts";
+import type { WorldSettings } from "../sim/world.ts";
+
+/** Единственная ячейка сохранения на этом этапе. */
+export const SLOT = "gaia-slot-1";
+
+function describe(hours: number): string {
+  const d = calendarOf(hours);
+  return `лет с начала: ${d.year}, месяц ${d.month}, день ${d.day}`;
+}
+
+export function doSave(
+  storage: SaveStorage,
+  seed: number,
+  settings: WorldSettings,
+  clock: GameClock,
+  rng: Rng,
+): string {
+  try {
+    saveGame(storage, SLOT, captureState(seed, settings, clock, rng));
+  } catch {
+    return "Не удалось сохранить: браузер не разрешает хранение данных для этой страницы.";
+  }
+  const sessionOnly = (storage as { persistent?: boolean }).persistent === false;
+  return sessionOnly
+    ? `Сохранено только до закрытия страницы: браузер не разрешает хранить данные (${describe(clock.elapsedHours)}).`
+    : `Сохранено (${describe(clock.elapsedHours)}).`;
+}
+
+export function doLoad(
+  storage: SaveStorage,
+  settings: WorldSettings,
+  clock: GameClock,
+  rng: Rng,
+): { message: string; seed?: number } {
+  const result = loadGame(storage, SLOT);
+  if (!result.ok) return { message: result.message };
+  const { data, filled } = result;
+  if (JSON.stringify(data.settings) !== JSON.stringify(settings)) {
+    return {
+      message: "Сохранённый мир отличается от текущего: такая загрузка пока не поддерживается.",
+    };
+  }
+  clock.setState(data.clock);
+  rng.setState(data.rngState);
+  const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
+  return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
+}
