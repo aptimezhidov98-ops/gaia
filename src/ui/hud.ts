@@ -1,5 +1,5 @@
-// Простая панель поверх глобуса: дата, скорость времени, сведения о выбранной ячейке.
-// Только интерфейс: логики мира здесь нет.
+// Простая панель поверх глобуса: дата, скорость времени, сохранение и загрузка,
+// сведения о выбранной ячейке. Только интерфейс: логики мира здесь нет.
 import type { Speed } from "../sim/clock.ts";
 
 const SPEED_LABELS: [Speed, string][] = [
@@ -10,11 +10,22 @@ const SPEED_LABELS: [Speed, string][] = [
   ["fast", "Ускор. 3"],
 ];
 
+export interface HudHandlers {
+  onSpeed(speed: Speed): void;
+  onSave(): void;
+  onLoad(): void;
+}
+
 export interface Hud {
   setDate(text: string): void;
   setSpeed(speed: Speed): void;
   setInfo(lines: string[]): void;
+  /** Короткое сообщение игроку, само исчезает через несколько секунд. */
+  setMessage(text: string): void;
 }
+
+const BUTTON_CSS =
+  "flex:1;padding:12px 4px;border:0;border-radius:10px;font-size:14px;color:#e8eef7;background:rgba(8,12,22,0.78);";
 
 function el(tag: string, css: string, parent: HTMLElement): HTMLElement {
   const node = document.createElement(tag);
@@ -23,28 +34,36 @@ function el(tag: string, css: string, parent: HTMLElement): HTMLElement {
   return node;
 }
 
-export function createHud(root: HTMLElement, onSpeed: (speed: Speed) => void): Hud {
+export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   const panel = "background:rgba(8,12,22,0.78);border-radius:10px;padding:8px 12px;";
 
   const top = el("div", `position:absolute;top:8px;left:8px;right:8px;pointer-events:none;${panel}font-size:15px;`, root);
   const dateLine = el("div", "", top);
+  const messageLine = el("div", "margin-top:4px;color:#ffe35a;", top);
+  messageLine.style.display = "none";
 
   const bottom = el("div", "position:absolute;left:8px;right:8px;bottom:8px;", root);
   const info = el("div", `${panel}font-size:14px;line-height:1.4;margin-bottom:6px;`, bottom);
   info.style.display = "none";
-  const bar = el("div", "display:flex;gap:6px;", bottom);
 
+  const actions = el("div", "display:flex;gap:6px;margin-bottom:6px;", bottom);
+  const save = el("button", BUTTON_CSS, actions);
+  save.textContent = "Сохранить";
+  save.addEventListener("click", () => handlers.onSave());
+  const load = el("button", BUTTON_CSS, actions);
+  load.textContent = "Загрузить";
+  load.addEventListener("click", () => handlers.onLoad());
+
+  const bar = el("div", "display:flex;gap:6px;", bottom);
   const buttons = new Map<Speed, HTMLElement>();
   for (const [speed, label] of SPEED_LABELS) {
-    const b = el(
-      "button",
-      "flex:1;padding:12px 4px;border:0;border-radius:10px;font-size:14px;color:#e8eef7;background:rgba(8,12,22,0.78);",
-      bar,
-    );
+    const b = el("button", BUTTON_CSS, bar);
     b.textContent = label;
-    b.addEventListener("click", () => onSpeed(speed));
+    b.addEventListener("click", () => handlers.onSpeed(speed));
     buttons.set(speed, b);
   }
+
+  let messageTimer: number | undefined;
 
   return {
     setDate(text) {
@@ -64,6 +83,14 @@ export function createHud(root: HTMLElement, onSpeed: (speed: Speed) => void): H
           return d;
         }),
       );
+    },
+    setMessage(text) {
+      messageLine.textContent = text;
+      messageLine.style.display = "block";
+      window.clearTimeout(messageTimer);
+      messageTimer = window.setTimeout(() => {
+        messageLine.style.display = "none";
+      }, 5000);
     },
   };
 }
