@@ -1,6 +1,7 @@
-// Простая панель поверх глобуса: дата, скорость времени, сохранение и загрузка,
+// Простая панель поверх глобуса: дата, скорость времени, слой карты, сохранение и загрузка,
 // сведения о выбранной ячейке. Только интерфейс: логики мира здесь нет.
 import type { Speed } from "../sim/clock.ts";
+import type { Layer } from "../render/palette.ts";
 
 const SPEED_LABELS: [Speed, string][] = [
   ["pause", "Пауза"],
@@ -10,8 +11,15 @@ const SPEED_LABELS: [Speed, string][] = [
   ["fast", "Ускор. 3"],
 ];
 
+const LAYER_LABELS: [Layer, string][] = [
+  ["map", "Карта"],
+  ["temperature", "Температура"],
+  ["precipitation", "Осадки"],
+];
+
 export interface HudHandlers {
   onSpeed(speed: Speed): void;
+  onLayer(layer: Layer): void;
   onSave(): void;
   onLoad(): void;
 }
@@ -19,6 +27,7 @@ export interface HudHandlers {
 export interface Hud {
   setDate(text: string): void;
   setSpeed(speed: Speed): void;
+  setLayer(layer: Layer): void;
   setInfo(lines: string[]): void;
   /** Короткое сообщение игроку, само исчезает через несколько секунд. */
   setMessage(text: string): void;
@@ -46,6 +55,15 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   const info = el("div", `${panel}font-size:14px;line-height:1.4;margin-bottom:6px;`, bottom);
   info.style.display = "none";
 
+  const layerBar = el("div", "display:flex;gap:6px;margin-bottom:6px;", bottom);
+  const layerButtons = new Map<Layer, HTMLElement>();
+  for (const [layer, label] of LAYER_LABELS) {
+    const b = el("button", BUTTON_CSS, layerBar);
+    b.textContent = label;
+    b.addEventListener("click", () => handlers.onLayer(layer));
+    layerButtons.set(layer, b);
+  }
+
   const actions = el("div", "display:flex;gap:6px;margin-bottom:6px;", bottom);
   const save = el("button", BUTTON_CSS, actions);
   save.textContent = "Сохранить";
@@ -72,6 +90,11 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
     setSpeed(speed) {
       for (const [s, b] of buttons) {
         b.style.background = s === speed ? "#2f6fb0" : "rgba(8,12,22,0.78)";
+      }
+    },
+    setLayer(layer) {
+      for (const [l, b] of layerButtons) {
+        b.style.background = l === layer ? "#2f6fb0" : "rgba(8,12,22,0.78)";
       }
     },
     setInfo(lines) {
