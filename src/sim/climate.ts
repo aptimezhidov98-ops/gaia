@@ -262,6 +262,18 @@ export class Climate {
     return this.copyState(this.st);
   }
 
+  /**
+   * Загрузка игры: заменяет состояние на сохранённое (объект остаётся тем же, поэтому глобус его не теряет).
+   * Без saved (старое сохранение): климат по грубым зонам, месяц по игровому времени.
+   */
+  restore(saved: ClimateState | undefined, hours: number): void {
+    this.currentMonth = monthOfHours(hours);
+    this.st = saved ? this.copyState(saved) : this.initialState();
+    this.localForcingT.fill(0);
+    this.localForcingH.fill(0);
+    this.deriveCurrent();
+  }
+
   /** Меняет парниковые газы (выбросы человечества, пожары, вулканы, рычаг игрока). */
   addGreenhouse(amount: number): void {
     this.st.greenhouse = q(clamp(this.st.greenhouse + amount, GREENHOUSE_RANGE[0], GREENHOUSE_RANGE[1]));
@@ -503,4 +515,35 @@ export class Climate {
     }
     return out;
   }
+}
+
+const isNumArray = (x: unknown, length: number): x is number[] =>
+  Array.isArray(x) && x.length === length && x.every((v) => typeof v === "number" && Number.isFinite(v));
+
+/** Проверяет состояние климата из сохранения. Возвращает копию или null, если оно повреждено. */
+export function validateClimateState(raw: unknown, cellCount: number): ClimateState | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const size = cellCount * MONTHS_PER_YEAR;
+  for (const key of ["greenhouse", "greenhouseNorm", "solar", "solarNorm"] as const) {
+    if (typeof r[key] !== "number" || !Number.isFinite(r[key] as number)) return null;
+  }
+  if (!isNumArray(r.anomalyT, cellCount) || !isNumArray(r.anomalyH, cellCount)) return null;
+  for (const key of ["normT", "normH", "normP", "recT", "recH", "recP"] as const) {
+    if (!isNumArray(r[key], size)) return null;
+  }
+  return {
+    greenhouse: r.greenhouse as number,
+    greenhouseNorm: r.greenhouseNorm as number,
+    solar: r.solar as number,
+    solarNorm: r.solarNorm as number,
+    anomalyT: [...(r.anomalyT as number[])],
+    anomalyH: [...(r.anomalyH as number[])],
+    normT: [...(r.normT as number[])],
+    normH: [...(r.normH as number[])],
+    normP: [...(r.normP as number[])],
+    recT: [...(r.recT as number[])],
+    recH: [...(r.recH as number[])],
+    recP: [...(r.recP as number[])],
+  };
 }
