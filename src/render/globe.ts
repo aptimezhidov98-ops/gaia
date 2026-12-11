@@ -3,8 +3,18 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { World } from "../sim/world.ts";
+import type { Climate } from "../sim/climate.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
-import { cellColor, mix, SELECTED, WHITE } from "./palette.ts";
+import {
+  cellColor,
+  mix,
+  precipitationColor,
+  SELECTED,
+  temperatureColor,
+  WHITE,
+  type Layer,
+  type Rgb,
+} from "./palette.ts";
 
 export class Globe {
   private renderer: THREE.WebGLRenderer;
@@ -15,6 +25,8 @@ export class Globe {
   private ranges: { start: number; count: number }[] = [];
   private selected: number | null = null;
   private world: World;
+  private climate: Climate | null;
+  private layer: Layer = "map";
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
   private onFrame: (realSeconds: number) => void;
@@ -25,9 +37,11 @@ export class Globe {
     world: World,
     onSelect: (cellId: number | null) => void,
     onFrame: (realSeconds: number) => void,
+    climate?: Climate,
   ) {
     this.container = container;
     this.world = world;
+    this.climate = climate ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -83,11 +97,29 @@ export class Globe {
     this.onSelect(cellId);
   }
 
+  /** Переключить слой: карта, температура или осадки. */
+  setLayer(layer: Layer): void {
+    this.layer = layer;
+    this.recolor();
+  }
+
+  /** Перекрасить по новому состоянию климата (после смены месяца или загрузки). */
+  refresh(): void {
+    this.recolor();
+  }
+
+  private baseColor(id: number): Rgb {
+    const climate = this.climate;
+    if (climate && this.layer === "temperature") return temperatureColor(climate.temperature[id]);
+    if (climate && this.layer === "precipitation") return precipitationColor(climate.precipitation[id]);
+    return cellColor(this.world.terrain[id]);
+  }
+
   private recolor(): void {
     const { terrain, regionOfCell } = this.world;
     const sel = this.selected;
     for (let id = 0; id < terrain.length; id++) {
-      let color = cellColor(terrain[id]);
+      let color = this.baseColor(id);
       if (sel !== null) {
         if (id === sel) color = SELECTED;
         else if (regionOfCell[id] === regionOfCell[sel]) color = mix(color, WHITE, 0.3);
