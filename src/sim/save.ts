@@ -7,10 +7,11 @@
 import { cellCount } from "./grid.ts";
 import { GameClock, type ClockState, type Speed } from "./clock.ts";
 import { Rng } from "./random.ts";
+import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 1;
+export const SAVE_FORMAT_VERSION = 2;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -22,6 +23,8 @@ export interface SaveData {
   clock: ClockState;
   /** Текущее состояние генератора случайных чисел. */
   rngState: number;
+  /** Состояние климата. Нет в сохранениях версии 1: тогда климат строится заново по зонам. */
+  climate?: ClimateState;
 }
 
 export type LoadResult =
@@ -49,6 +52,7 @@ export function captureState(
   settings: WorldSettings,
   clock: GameClock,
   rng: Rng,
+  climate?: Climate,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -56,16 +60,23 @@ export function captureState(
     settings: { ...settings },
     clock: clock.getState(),
     rngState: rng.getState(),
+    ...(climate ? { climate: climate.getState() } : {}),
   };
 }
 
 /** Поднимает мир, часы и генератор из сохранения. */
-export function restoreState(data: SaveData): { world: World; clock: GameClock; rng: Rng } {
+export function restoreState(data: SaveData): {
+  world: World;
+  clock: GameClock;
+  rng: Rng;
+  climate: Climate;
+} {
   const clock = new GameClock();
   clock.setState(data.clock);
   const rng = new Rng(data.seed);
   rng.setState(data.rngState);
-  return { world: createWorld(data.settings), clock, rng };
+  const world = createWorld(data.settings);
+  return { world, clock, rng, climate: new Climate(world, data.climate, data.clock.hours) };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -145,9 +156,26 @@ export function parseSave(text: string): LoadResult {
   else if (isInt(raw.rngState, 0, 4294967295)) rngState = raw.rngState;
   else return invalid("В сохранении неверное состояние генератора случайных чисел.");
 
+  // климат
+  let climate: ClimateState | undefined;
+  if (raw.climate === undefined) {
+    if (raw.version < 2) filled.push("climate");
+  } else {
+    const checked = validateClimateState(raw.climate, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние климата.");
+    climate = checked;
+  }
+
   return {
     ok: true,
-    data: { version: SAVE_FORMAT_VERSION, seed, settings, clock, rngState },
+    data: {
+      version: SAVE_FORMAT_VERSION,
+      seed,
+      settings,
+      clock,
+      rngState,
+      ...(climate ? { climate } : {}),
+    },
     filled,
   };
 }
