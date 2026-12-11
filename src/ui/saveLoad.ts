@@ -1,5 +1,6 @@
 // Что делают кнопки «Сохранить» и «Загрузить». Отдельно от экрана, чтобы проверять тестами.
 import { calendarOf, type GameClock } from "../sim/clock.ts";
+import type { Climate } from "../sim/climate.ts";
 import type { Rng } from "../sim/random.ts";
 import { captureState, loadGame, saveGame, type SaveStorage } from "../sim/save.ts";
 import type { WorldSettings } from "../sim/world.ts";
@@ -18,9 +19,10 @@ export function doSave(
   settings: WorldSettings,
   clock: GameClock,
   rng: Rng,
+  climate?: Climate,
 ): string {
   try {
-    saveGame(storage, SLOT, captureState(seed, settings, clock, rng));
+    saveGame(storage, SLOT, captureState(seed, settings, clock, rng, climate));
   } catch {
     return "Не удалось сохранить: браузер не разрешает хранение данных для этой страницы.";
   }
@@ -35,6 +37,7 @@ export function doLoad(
   settings: WorldSettings,
   clock: GameClock,
   rng: Rng,
+  climate?: Climate,
 ): { message: string; seed?: number } {
   const result = loadGame(storage, SLOT);
   if (!result.ok) return { message: result.message };
@@ -46,6 +49,7 @@ export function doLoad(
   }
   clock.setState(data.clock);
   rng.setState(data.rngState);
+  climate?.restore(data.climate, data.clock.hours);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
