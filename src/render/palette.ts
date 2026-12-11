@@ -33,3 +33,41 @@ export function cellColor(t: Terrain): Rgb {
   // Береговая ячейка: смесь мелкой воды и суши по доле суши.
   return mix(SHALLOW, land, t.landShare);
 }
+
+/** Что показывает глобус: карта местности или слой климата. */
+export type Layer = "map" | "temperature" | "precipitation";
+
+function gradient(stops: [number, Rgb][], x: number): Rgb {
+  if (!(x > stops[0][0])) return stops[0][1];
+  for (let i = 1; i < stops.length; i++) {
+    if (x <= stops[i][0]) {
+      const [x0, c0] = stops[i - 1];
+      const [x1, c1] = stops[i];
+      return mix(c0, c1, (x - x0) / (x1 - x0));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+const TEMPERATURE_STOPS: [number, Rgb][] = [
+  [-30, hex(0x2b3a8f)],
+  [-10, hex(0x4aa3df)],
+  [0, hex(0xe6f0f5)],
+  [12, hex(0x9bcf6a)],
+  [22, hex(0xf2c94c)],
+  [32, hex(0xd9412c)],
+];
+
+const PRECIPITATION_STOPS: [number, Rgb][] = [
+  [0, hex(0xd9c27a)],
+  [30, hex(0xb9d98c)],
+  [80, hex(0x4fae6a)],
+  [160, hex(0x1f7fb0)],
+  [250, hex(0x213f99)],
+];
+
+/** Цвет по температуре воздуха в градусах: от синего (холод) к красному (жара). */
+export const temperatureColor = (celsius: number): Rgb => gradient(TEMPERATURE_STOPS, celsius);
+
+/** Цвет по осадкам в мм за месяц: от песочного (сухо) к тёмно-синему (очень влажно). */
+export const precipitationColor = (mm: number): Rgb => gradient(PRECIPITATION_STOPS, mm);
