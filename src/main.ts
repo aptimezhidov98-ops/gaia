@@ -1,8 +1,10 @@
-// Точка входа веб-версии: собирает мир, часы, глобус и панель.
+// Точка входа веб-версии: собирает мир, часы, климат, глобус и панель.
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
+import { Climate } from "./sim/climate.ts";
 import { Rng } from "./sim/random.ts";
 import { Globe } from "./render/globe.ts";
+import type { Layer } from "./render/palette.ts";
 import { createHud } from "./ui/hud.ts";
 import { createBrowserStorage } from "./ui/browserStorage.ts";
 import { doLoad, doSave } from "./ui/saveLoad.ts";
@@ -18,9 +20,12 @@ const settings = DEFAULT_SETTINGS;
 const world = createWorld(settings);
 const clock = new GameClock();
 clock.setSpeed("pause");
+const climate = new Climate(world);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
+let globe: Globe | null = null;
+let selectedCell: number | null = null;
 
 const hud = createHud(root, {
   onSpeed(speed: Speed) {
@@ -28,15 +33,21 @@ const hud = createHud(root, {
     hud.setSpeed(speed);
     showDate();
   },
+  onLayer(layer: Layer) {
+    globe?.setLayer(layer);
+    hud.setLayer(layer);
+  },
   onSave() {
-    hud.setMessage(doSave(storage, seed, settings, clock, rng));
+    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate));
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng);
+    const result = doLoad(storage, settings, clock, rng, climate);
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
       showDate();
+      globe?.refresh();
+      showCell(selectedCell);
     }
     hud.setMessage(result.message);
   },
@@ -49,26 +60,45 @@ function showDate(): void {
 }
 
 function showCell(cellId: number | null): void {
+  selectedCell = cellId;
   if (cellId === null) {
     hud.setInfo([]);
     return;
   }
   const t = world.terrain[cellId];
   const region = world.regionOfCell[cellId];
+  const wind = Math.hypot(climate.windEast[cellId], climate.windNorth[cellId]);
   hud.setInfo([
     `Ячейка ${cellId} · регион ${region} · блок ${world.regions[region].block}`,
     `${SURFACE_NAMES[t.surface]} · высота ${t.height} м · суша ${Math.round(t.landShare * 100)}%`,
+    `температура ${climate.temperature[cellId].toFixed(1)} °C · осадки ${Math.round(climate.precipitation[cellId])} мм/мес`,
+    `влажность ${Math.round(climate.humidity[cellId] * 100)}% · ветер ${wind.toFixed(1)} м/с`,
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
 
 try {
-  new Globe(root, world, showCell, (dt) => {
-    clock.advance(dt);
-    showDate();
-  });
+  globe = new Globe(
+    root,
+    world,
+    showCell,
+    (dt) => {
+      let climateChanged = false;
+      for (const tick of clock.advance(dt)) {
+        climate.onTick(tick);
+        if (tick.kind === "month") climateChanged = true;
+      }
+      if (climateChanged) {
+        globe?.refresh();
+        showCell(selectedCell);
+      }
+      showDate();
+    },
+    climate,
+  );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
 }
 hud.setSpeed("pause");
+hud.setLayer("map");
 showDate();
