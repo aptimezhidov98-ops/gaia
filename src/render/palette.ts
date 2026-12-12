@@ -35,7 +35,7 @@ export function cellColor(t: Terrain): Rgb {
 }
 
 /** Что показывает глобус: карта местности или слой климата. */
-export type Layer = "map" | "temperature" | "precipitation";
+export type Layer = "map" | "temperature" | "precipitation" | "water";
 
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
