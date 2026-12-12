@@ -8,10 +8,11 @@ import { cellCount } from "./grid.ts";
 import { GameClock, type ClockState, type Speed } from "./clock.ts";
 import { Rng } from "./random.ts";
 import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
+import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 2;
+export const SAVE_FORMAT_VERSION = 3;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -25,6 +26,8 @@ export interface SaveData {
   rngState: number;
   /** Состояние климата. Нет в сохранениях версии 1: тогда климат строится заново по зонам. */
   climate?: ClimateState;
+  /** Состояние океана. Нет в сохранениях версий 1 и 2: тогда океан строится заново (вода по воздуху, течения в норме). */
+  ocean?: OceanState;
 }
 
 export type LoadResult =
@@ -53,6 +56,7 @@ export function captureState(
   clock: GameClock,
   rng: Rng,
   climate?: Climate,
+  ocean?: Ocean,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -61,6 +65,7 @@ export function captureState(
     clock: clock.getState(),
     rngState: rng.getState(),
     ...(climate ? { climate: climate.getState() } : {}),
+    ...(ocean ? { ocean: ocean.getState() } : {}),
   };
 }
 
@@ -70,13 +75,15 @@ export function restoreState(data: SaveData): {
   clock: GameClock;
   rng: Rng;
   climate: Climate;
+  ocean: Ocean;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
   const rng = new Rng(data.seed);
   rng.setState(data.rngState);
   const world = createWorld(data.settings);
-  return { world, clock, rng, climate: new Climate(world, data.climate, data.clock.hours) };
+  const climate = new Climate(world, data.climate, data.clock.hours);
+  return { world, clock, rng, climate, ocean: new Ocean(world, climate, data.ocean) };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -166,6 +173,16 @@ export function parseSave(text: string): LoadResult {
     climate = checked;
   }
 
+  // океан
+  let ocean: OceanState | undefined;
+  if (raw.ocean === undefined) {
+    if (raw.version < 3) filled.push("ocean");
+  } else {
+    const checked = validateOceanState(raw.ocean, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние океана.");
+    ocean = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -175,6 +192,7 @@ export function parseSave(text: string): LoadResult {
       clock,
       rngState,
       ...(climate ? { climate } : {}),
+      ...(ocean ? { ocean } : {}),
     },
     filled,
   };
