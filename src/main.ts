@@ -2,6 +2,7 @@
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Climate } from "./sim/climate.ts";
+import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Globe } from "./render/globe.ts";
 import type { Layer } from "./render/palette.ts";
@@ -21,6 +22,7 @@ const world = createWorld(settings);
 const clock = new GameClock();
 clock.setSpeed("pause");
 const climate = new Climate(world);
+const ocean = new Ocean(world, climate);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -38,10 +40,10 @@ const hud = createHud(root, {
     hud.setLayer(layer);
   },
   onSave() {
-    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate));
+    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean));
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng, climate);
+    const result = doLoad(storage, settings, clock, rng, climate, ocean);
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
@@ -68,11 +70,14 @@ function showCell(cellId: number | null): void {
   const t = world.terrain[cellId];
   const region = world.regionOfCell[cellId];
   const wind = Math.hypot(climate.windEast[cellId], climate.windNorth[cellId]);
+  const water = ocean.waterTemperature(cellId);
   hud.setInfo([
     `Ячейка ${cellId} · регион ${region} · блок ${world.regions[region].block}`,
     `${SURFACE_NAMES[t.surface]} · высота ${t.height} м · суша ${Math.round(t.landShare * 100)}%`,
     `температура ${climate.temperature[cellId].toFixed(1)} °C · осадки ${Math.round(climate.precipitation[cellId])} мм/мес`,
     `влажность ${Math.round(climate.humidity[cellId] * 100)}% · ветер ${wind.toFixed(1)} м/с`,
+    ...(water === null ? [] : [`вода ${water.toFixed(1)} °C`]),
+    `уровень моря ${ocean.seaLevel >= 0 ? "+" : ""}${ocean.seaLevel.toFixed(2)} м`,
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -86,6 +91,7 @@ try {
       let climateChanged = false;
       for (const tick of clock.advance(dt)) {
         climate.onTick(tick);
+        ocean.onTick(tick);
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
@@ -95,6 +101,7 @@ try {
       showDate();
     },
     climate,
+    ocean,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
