@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { World } from "../sim/world.ts";
 import type { Climate } from "../sim/climate.ts";
+import type { Ocean } from "../sim/ocean.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
 import {
   cellColor,
@@ -26,6 +27,7 @@ export class Globe {
   private selected: number | null = null;
   private world: World;
   private climate: Climate | null;
+  private ocean: Ocean | null;
   private layer: Layer = "map";
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
@@ -38,10 +40,12 @@ export class Globe {
     onSelect: (cellId: number | null) => void,
     onFrame: (realSeconds: number) => void,
     climate?: Climate,
+    ocean?: Ocean,
   ) {
     this.container = container;
     this.world = world;
     this.climate = climate ?? null;
+    this.ocean = ocean ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -103,7 +107,7 @@ export class Globe {
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата (после смены месяца или загрузки). */
+  /** Перекрасить по новому состоянию климата и океана (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -112,6 +116,10 @@ export class Globe {
     const climate = this.climate;
     if (climate && this.layer === "temperature") return temperatureColor(climate.temperature[id]);
     if (climate && this.layer === "precipitation") return precipitationColor(climate.precipitation[id]);
+    if (this.ocean && this.layer === "water") {
+      const water = this.ocean.waterTemperature(id);
+      if (water !== null) return temperatureColor(water);
+    }
     return cellColor(this.world.terrain[id]);
   }
 
