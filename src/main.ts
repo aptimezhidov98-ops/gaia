@@ -2,6 +2,7 @@
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Climate } from "./sim/climate.ts";
+import { Geology, zoneName } from "./sim/geology.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Globe } from "./render/globe.ts";
@@ -22,6 +23,8 @@ const world = createWorld(settings);
 const clock = new GameClock();
 clock.setSpeed("pause");
 const climate = new Climate(world);
+// Геология строится раньше океана: ей нужна карта в начале партии, до потери суши берегов.
+const geology = new Geology(world);
 const ocean = new Ocean(world, climate);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
@@ -40,10 +43,10 @@ const hud = createHud(root, {
     hud.setLayer(layer);
   },
   onSave() {
-    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean));
+    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean, geology));
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng, climate, ocean);
+    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology);
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
@@ -71,6 +74,7 @@ function showCell(cellId: number | null): void {
   const region = world.regionOfCell[cellId];
   const wind = Math.hypot(climate.windEast[cellId], climate.windNorth[cellId]);
   const water = ocean.waterTemperature(cellId);
+  const zone = geology.zoneOf(cellId);
   hud.setInfo([
     `Ячейка ${cellId} · регион ${region} · блок ${world.regions[region].block}`,
     `${SURFACE_NAMES[t.surface]} · высота ${t.height} м · суша ${Math.round(t.landShare * 100)}%`,
@@ -78,6 +82,10 @@ function showCell(cellId: number | null): void {
     `влажность ${Math.round(climate.humidity[cellId] * 100)}% · ветер ${wind.toFixed(1)} м/с`,
     ...(water === null ? [] : [`вода ${water.toFixed(1)} °C`]),
     `уровень моря ${ocean.seaLevel >= 0 ? "+" : ""}${ocean.seaLevel.toFixed(2)} м`,
+    ...(zone === null
+      ? []
+      : [`зона: ${zoneName(zone)} · накопитель ${Math.round(geology.accumulatorOf(cellId) * 100)}%`]),
+    ...(t.landShare > 0 ? [`запас недр ${Math.round(geology.reserveOf(cellId))}`] : []),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -92,6 +100,7 @@ try {
       for (const tick of clock.advance(dt)) {
         climate.onTick(tick);
         ocean.onTick(tick);
+        geology.onTick(tick);
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
