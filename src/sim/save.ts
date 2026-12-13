@@ -8,11 +8,12 @@ import { cellCount } from "./grid.ts";
 import { GameClock, type ClockState, type Speed } from "./clock.ts";
 import { Rng } from "./random.ts";
 import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
+import { Geology, validateGeologyState, type GeologyState } from "./geology.ts";
 import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 3;
+export const SAVE_FORMAT_VERSION = 4;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -28,6 +29,8 @@ export interface SaveData {
   climate?: ClimateState;
   /** Состояние океана. Нет в сохранениях версий 1 и 2: тогда океан строится заново (вода по воздуху, течения в норме). */
   ocean?: OceanState;
+  /** Состояние геологии. Нет в сохранениях версий 1-3: тогда геология строится заново (накопители и запас недр как в начале партии). */
+  geology?: GeologyState;
 }
 
 export type LoadResult =
@@ -57,6 +60,7 @@ export function captureState(
   rng: Rng,
   climate?: Climate,
   ocean?: Ocean,
+  geology?: Geology,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -66,6 +70,7 @@ export function captureState(
     rngState: rng.getState(),
     ...(climate ? { climate: climate.getState() } : {}),
     ...(ocean ? { ocean: ocean.getState() } : {}),
+    ...(geology ? { geology: geology.getState() } : {}),
   };
 }
 
@@ -76,6 +81,7 @@ export function restoreState(data: SaveData): {
   rng: Rng;
   climate: Climate;
   ocean: Ocean;
+  geology: Geology;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
@@ -83,7 +89,9 @@ export function restoreState(data: SaveData): {
   rng.setState(data.rngState);
   const world = createWorld(data.settings);
   const climate = new Climate(world, data.climate, data.clock.hours);
-  return { world, clock, rng, climate, ocean: new Ocean(world, climate, data.ocean) };
+  // Геология строится раньше океана: ей нужна карта в начале партии, до потери суши берегов.
+  const geology = new Geology(world, data.geology);
+  return { world, clock, rng, climate, ocean: new Ocean(world, climate, data.ocean), geology };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -183,6 +191,16 @@ export function parseSave(text: string): LoadResult {
     ocean = checked;
   }
 
+  // геология
+  let geology: GeologyState | undefined;
+  if (raw.geology === undefined) {
+    if (raw.version < 4) filled.push("geology");
+  } else {
+    const checked = validateGeologyState(raw.geology, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние геологии.");
+    geology = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -193,6 +211,7 @@ export function parseSave(text: string): LoadResult {
       rngState,
       ...(climate ? { climate } : {}),
       ...(ocean ? { ocean } : {}),
+      ...(geology ? { geology } : {}),
     },
     filled,
   };
