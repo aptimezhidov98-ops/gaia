@@ -142,6 +142,9 @@ export interface CalendarEntry {
 }
 
 /**
+ * ВАЖНО: любое изменение этого списка (порядок, число записей, значения) требует поднять
+ * SAVE_FORMAT_VERSION в save.ts: в сохранении хранится только число сработавших записей.
+ *
  * Список записей по порядку лет. Одинаков в каждой партии. Записей немного: они игровые и показывают
  * заметные перемены, а не точный дрейф плит. Временный список для карты-заглушки.
  */
@@ -207,6 +210,7 @@ export class Geology {
     });
 
     this.st = saved ? this.copyState(saved) : this.initialState();
+    this.normalizeState();
     this.applyCalendarUpTo(this.st.calendarApplied);
   }
 
@@ -241,19 +245,20 @@ export class Geology {
 
   /** Накопитель растёт или падает напрямую (рычаги игрока, толчки соседних событий). Выше границы и ниже нуля не выходит. */
   addAccumulation(cellId: number, delta: number): void {
-    if (this.zones[cellId] === null) return;
+    if (Number.isNaN(delta) || this.zones[cellId] === null) return;
     this.st.accumulator[cellId] = q4(clamp(this.st.accumulator[cellId] + delta, 0, ACCUMULATOR_MAX));
   }
 
   /** Событие произошло: накопитель сбрасывается. share = 1 полностью, меньше: частично (п. 3). */
   release(cellId: number, share = 1): void {
-    if (this.zones[cellId] === null) return;
+    if (Number.isNaN(share) || this.zones[cellId] === null) return;
     const left = 1 - clamp(share, 0, 1);
     this.st.accumulator[cellId] = q4(this.st.accumulator[cellId] * left);
   }
 
   /** Добыча человечества: берёт из запаса недр, сколько есть. Возвращает, сколько взято на самом деле. */
   mine(cellId: number, amount: number): number {
+    if (Number.isNaN(amount)) return 0;
     const taken = Math.min(this.st.reserve[cellId], Math.max(0, amount));
     this.st.reserve[cellId] = q2(this.st.reserve[cellId] - taken);
     return taken;
@@ -289,6 +294,7 @@ export class Geology {
   restore(saved: GeologyState | undefined): void {
     this.resetTerrain();
     this.st = saved ? this.copyState(saved) : this.initialState();
+    this.normalizeState();
     this.applyCalendarUpTo(this.st.calendarApplied);
   }
 
@@ -340,7 +346,9 @@ export class Geology {
   }
 
   private surfaceFor(i: number, height: number): Terrain["surface"] {
-    const land = this.terrain[i].landShare;
+    // Берётся доля суши из начала партии, а не текущая: океан к этому времени мог уже забрать берег,
+    // и результат зависел бы от порядка загрузки. Так он всегда один и тот же.
+    const land = this.originalLand[i];
     return land >= 0.5 ? (height >= MOUNTAIN_HEIGHT ? "mountains" : "plain") : "sea";
   }
 
@@ -364,6 +372,14 @@ export class Geology {
   /** Применить первые count записей календаря к рельефу (рельеф при этом уже в состоянии начала партии). */
   private applyCalendarUpTo(count: number): void {
     for (let k = 0; k < count; k++) this.applyEntry(k);
+  }
+
+  /** Убирает из загруженного состояния то, чего быть не может: накопитель вне зон и запас недр в море. */
+  private normalizeState(): void {
+    for (let i = 0; i < this.n; i++) {
+      if (this.zones[i] === null) this.st.accumulator[i] = 0;
+      if (!(this.originalLand[i] > 0)) this.st.reserve[i] = 0;
+    }
   }
 
   private copyState(s: GeologyState): GeologyState {
