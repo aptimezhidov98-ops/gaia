@@ -56,8 +56,9 @@ export function doLoad(
   clock.setState(data.clock);
   rng.setState(data.rngState);
   climate?.restore(data.climate, data.clock.hours);
-  ocean?.restore(data.ocean);
+  // Геология раньше океана (как в main.ts и restoreState): ей нужна карта в начале партии, до потери суши берегов.
   geology?.restore(data.geology);
+  ocean?.restore(data.ocean);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
