@@ -34,8 +34,8 @@ export function cellColor(t: Terrain): Rgb {
   return mix(SHALLOW, land, t.landShare);
 }
 
-/** Что показывает глобус: карта местности или слой климата. */
-export type Layer = "map" | "temperature" | "precipitation" | "water";
+/** Что показывает глобус: карта местности, слой климата, температура воды или реки и лёд. */
+export type Layer = "map" | "temperature" | "precipitation" | "water" | "rivers";
 
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
@@ -71,3 +71,24 @@ export const temperatureColor = (celsius: number): Rgb => gradient(TEMPERATURE_S
 
 /** Цвет по осадкам в мм за месяц: от песочного (сухо) к тёмно-синему (очень влажно). */
 export const precipitationColor = (mm: number): Rgb => gradient(PRECIPITATION_STOPS, mm);
+
+/** Что есть в ячейке из пресной воды (для слоя «Реки»). */
+export interface WaterView {
+  river: boolean;
+  lake: number;
+  ice: number;
+  snow: number;
+}
+
+const RIVER = hex(0x1f6fe0);
+const LAKE = hex(0x2fb0c9);
+const ICE = hex(0xdff3ff);
+
+/** Слой «Реки»: лёд, реки, озёра и снег поверх карты. Остальное остаётся картой. */
+export function waterLayerColor(base: Rgb, v: WaterView): Rgb {
+  if (v.ice > 0) return mix(base, ICE, 0.85);
+  if (v.river) return RIVER;
+  if (v.lake > 200) return mix(base, LAKE, 0.9);
+  if (v.snow > 20) return mix(base, SNOW, 0.6);
+  return base;
+}
