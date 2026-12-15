@@ -232,7 +232,7 @@ test("старое сохранение без геологии открывае
   const loaded = parseSave(JSON.stringify(old));
   assert.ok(loaded.ok);
   assert.equal(loaded.data.geology, undefined);
-  assert.deepEqual(loaded.filled, ["geology"]);
+  assert.deepEqual(loaded.filled, ["geology", "hydrology"]);
 
   const restored = restoreState(loaded.data);
   const fresh = new Geology(createWorld());
