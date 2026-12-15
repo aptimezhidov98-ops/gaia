@@ -16,6 +16,7 @@ const LAYER_LABELS: [Layer, string][] = [
   ["temperature", "Температура"],
   ["precipitation", "Осадки"],
   ["water", "Вода"],
+  ["rivers", "Реки"],
 ];
 
 export interface HudHandlers {
