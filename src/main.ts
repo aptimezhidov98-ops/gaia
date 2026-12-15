@@ -3,6 +3,7 @@ import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Climate } from "./sim/climate.ts";
 import { Geology, zoneName } from "./sim/geology.ts";
+import { Hydrology } from "./sim/hydrology.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Globe } from "./render/globe.ts";
@@ -26,6 +27,8 @@ const climate = new Climate(world);
 // Геология строится раньше океана: ей нужна карта в начале партии, до потери суши берегов.
 const geology = new Geology(world);
 const ocean = new Ocean(world, climate);
+// Вода строится последней: ей нужны климат и рельеф, а растаявший лёд она отдаёт океану.
+const hydrology = new Hydrology(world, climate, ocean);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -43,10 +46,10 @@ const hud = createHud(root, {
     hud.setLayer(layer);
   },
   onSave() {
-    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean, geology));
+    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology));
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology);
+    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology, hydrology);
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
@@ -86,6 +89,12 @@ function showCell(cellId: number | null): void {
       ? []
       : [`зона: ${zoneName(zone)} · накопитель ${Math.round(geology.accumulatorOf(cellId) * 100)}%`]),
     ...(t.landShare > 0 ? [`запас недр ${Math.round(geology.reserveOf(cellId))}`] : []),
+    ...(t.landShare > 0
+      ? [
+          `сток ${Math.round(hydrology.flowOf(cellId))} мм/мес${hydrology.isRiver(cellId) ? " (река)" : ""} · снег ${Math.round(hydrology.snowOf(cellId))} · лёд ${Math.round(hydrology.iceOf(cellId))}`,
+          `озеро ${Math.round(hydrology.lakeOf(cellId))} · подземные воды ${Math.round(hydrology.groundOf(cellId))}`,
+        ]
+      : []),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -101,6 +110,8 @@ try {
         climate.onTick(tick);
         ocean.onTick(tick);
         geology.onTick(tick);
+        // Вода после геологии: календарь мог поменять рельеф в этот же год.
+        hydrology.onTick(tick);
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
@@ -111,6 +122,7 @@ try {
     },
     climate,
     ocean,
+    hydrology,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
