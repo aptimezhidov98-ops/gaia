@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { World } from "../sim/world.ts";
 import type { Climate } from "../sim/climate.ts";
+import type { Hydrology } from "../sim/hydrology.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
 import {
@@ -12,6 +13,7 @@ import {
   precipitationColor,
   SELECTED,
   temperatureColor,
+  waterLayerColor,
   WHITE,
   type Layer,
   type Rgb,
@@ -28,6 +30,7 @@ export class Globe {
   private world: World;
   private climate: Climate | null;
   private ocean: Ocean | null;
+  private hydrology: Hydrology | null;
   private layer: Layer = "map";
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
@@ -41,11 +44,13 @@ export class Globe {
     onFrame: (realSeconds: number) => void,
     climate?: Climate,
     ocean?: Ocean,
+    hydrology?: Hydrology,
   ) {
     this.container = container;
     this.world = world;
     this.climate = climate ?? null;
     this.ocean = ocean ?? null;
+    this.hydrology = hydrology ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -101,13 +106,13 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура или осадки. */
+  /** Переключить слой: карта, температура, осадки, вода или реки. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата и океана (после смены месяца или загрузки). */
+  /** Перекрасить по новому состоянию климата, океана и воды (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -120,7 +125,17 @@ export class Globe {
       const water = this.ocean.waterTemperature(id);
       if (water !== null) return temperatureColor(water);
     }
-    return cellColor(this.world.terrain[id]);
+    const base = cellColor(this.world.terrain[id]);
+    if (this.hydrology && this.layer === "rivers" && this.world.terrain[id].landShare > 0) {
+      const h = this.hydrology;
+      return waterLayerColor(base, {
+        river: h.isRiver(id),
+        lake: h.lakeOf(id),
+        ice: h.iceOf(id),
+        snow: h.snowOf(id),
+      });
+    }
+    return base;
   }
 
   private recolor(): void {
