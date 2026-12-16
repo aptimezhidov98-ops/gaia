@@ -61,7 +61,7 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   const layerBar = el("div", "display:flex;gap:6px;margin-bottom:6px;", bottom);
   const layerButtons = new Map<Layer, HTMLElement>();
   for (const [layer, label] of LAYER_LABELS) {
-    const b = el("button", BUTTON_CSS, layerBar);
+    const b = el("button", BUTTON_CSS + "font-size:12px;", layerBar);
     b.textContent = label;
     b.addEventListener("click", () => handlers.onLayer(layer));
     layerButtons.set(layer, b);
