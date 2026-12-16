@@ -6,9 +6,11 @@ import type { World } from "../sim/world.ts";
 import type { Climate } from "../sim/climate.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { Ocean } from "../sim/ocean.ts";
+import type { Soils } from "../sim/soils.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
 import {
   cellColor,
+  fertilityColor,
   mix,
   precipitationColor,
   SELECTED,
@@ -31,6 +33,7 @@ export class Globe {
   private climate: Climate | null;
   private ocean: Ocean | null;
   private hydrology: Hydrology | null;
+  private soils: Soils | null;
   private layer: Layer = "map";
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
@@ -45,12 +48,14 @@ export class Globe {
     climate?: Climate,
     ocean?: Ocean,
     hydrology?: Hydrology,
+    soils?: Soils,
   ) {
     this.container = container;
     this.world = world;
     this.climate = climate ?? null;
     this.ocean = ocean ?? null;
     this.hydrology = hydrology ?? null;
+    this.soils = soils ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -106,13 +111,13 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура, осадки, вода или реки. */
+  /** Переключить слой: карта, температура, осадки, вода, реки или почвы. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата, океана и воды (после смены месяца или загрузки). */
+  /** Перекрасить по новому состоянию климата, океана, воды и почв (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -134,6 +139,9 @@ export class Globe {
         ice: h.iceOf(id),
         snow: h.snowOf(id),
       });
+    }
+    if (this.soils && this.layer === "soil" && this.soils.kindOf(id) !== null) {
+      return fertilityColor(this.soils.fertilityOf(id));
     }
     return base;
   }
