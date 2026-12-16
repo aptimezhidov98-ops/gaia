@@ -92,3 +92,12 @@ export function waterLayerColor(base: Rgb, v: WaterView): Rgb {
   if (v.snow > 20) return mix(base, SNOW, 0.6);
   return base;
 }
+const FERTILITY_STOPS: [number, Rgb][] = [
+  [0, hex(0xc9b38a)],
+  [30, hex(0xd8c25a)],
+  [60, hex(0x8cbf4a)],
+  [100, hex(0x2f7a3a)],
+];
+
+/** Цвет по плодородию почвы в процентах: от светло-коричневого (бедная) к тёмно-зелёному (богатая). */
+export const fertilityColor = (percent: number): Rgb => gradient(FERTILITY_STOPS, percent);
