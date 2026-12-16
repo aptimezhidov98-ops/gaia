@@ -6,6 +6,7 @@ import { Geology, zoneName } from "./sim/geology.ts";
 import { Hydrology } from "./sim/hydrology.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
+import { Soils, soilName } from "./sim/soils.ts";
 import { Globe } from "./render/globe.ts";
 import type { Layer } from "./render/palette.ts";
 import { createHud } from "./ui/hud.ts";
@@ -27,8 +28,10 @@ const climate = new Climate(world);
 // Геология строится раньше океана: ей нужна карта в начале партии, до потери суши берегов.
 const geology = new Geology(world);
 const ocean = new Ocean(world, climate);
-// Вода строится последней: ей нужны климат и рельеф, а растаявший лёд она отдаёт океану.
-const hydrology = new Hydrology(world, climate, ocean);
+// Почвы строятся после климата: тип почвы зависит от климата. Вода берёт у них проницаемость грунта.
+const soils = new Soils(world, climate);
+// Вода строится последней: ей нужны климат, рельеф и почвы, а растаявший лёд она отдаёт океану.
+const hydrology = new Hydrology(world, climate, ocean, undefined, soils.permeability);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -46,10 +49,10 @@ const hud = createHud(root, {
     hud.setLayer(layer);
   },
   onSave() {
-    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology));
+    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils));
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology, hydrology);
+    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology, hydrology, soils);
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
@@ -78,6 +81,7 @@ function showCell(cellId: number | null): void {
   const wind = Math.hypot(climate.windEast[cellId], climate.windNorth[cellId]);
   const water = ocean.waterTemperature(cellId);
   const zone = geology.zoneOf(cellId);
+  const soil = soils.kindOf(cellId);
   hud.setInfo([
     `Ячейка ${cellId} · регион ${region} · блок ${world.regions[region].block}`,
     `${SURFACE_NAMES[t.surface]} · высота ${t.height} м · суша ${Math.round(t.landShare * 100)}%`,
@@ -95,6 +99,11 @@ function showCell(cellId: number | null): void {
           `озеро ${Math.round(hydrology.lakeOf(cellId))} · подземные воды ${Math.round(hydrology.groundOf(cellId))}`,
         ]
       : []),
+    ...(soil === null
+      ? []
+      : [
+          `почва: ${soilName(soil)} · плодородие ${Math.round(soils.fertilityOf(cellId))}% (потолок ${soils.ceilingOf(cellId)}%) · загрязнение ${Math.round(soils.pollutionOf(cellId))}`,
+        ]),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -112,6 +121,8 @@ try {
         geology.onTick(tick);
         // Вода после геологии: календарь мог поменять рельеф в этот же год.
         hydrology.onTick(tick);
+        // Почвы после воды: смыв читает сток и направление стока этого года.
+        soils.onTick(tick, hydrology);
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
@@ -123,6 +134,7 @@ try {
     climate,
     ocean,
     hydrology,
+    soils,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
