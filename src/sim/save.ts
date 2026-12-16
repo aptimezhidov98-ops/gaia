@@ -11,10 +11,11 @@ import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
 import { Geology, validateGeologyState, type GeologyState } from "./geology.ts";
 import { Hydrology, validateHydrologyState, type HydrologyState } from "./hydrology.ts";
 import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
+import { Soils, validateSoilsState, type SoilsState } from "./soils.ts";
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 5;
+export const SAVE_FORMAT_VERSION = 6;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -34,6 +35,8 @@ export interface SaveData {
   geology?: GeologyState;
   /** Состояние воды. Нет в сохранениях версий 1-4: тогда вода строится заново прогоном нормального климата. */
   hydrology?: HydrologyState;
+  /** Состояние почв. Нет в сохранениях версий 1-5: тогда почвы строятся заново (тип по климату, плодородие 90% потолка). */
+  soils?: SoilsState;
 }
 
 export type LoadResult =
@@ -65,6 +68,7 @@ export function captureState(
   ocean?: Ocean,
   geology?: Geology,
   hydrology?: Hydrology,
+  soils?: Soils,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -76,6 +80,7 @@ export function captureState(
     ...(ocean ? { ocean: ocean.getState() } : {}),
     ...(geology ? { geology: geology.getState() } : {}),
     ...(hydrology ? { hydrology: hydrology.getState() } : {}),
+    ...(soils ? { soils: soils.getState() } : {}),
   };
 }
 
@@ -87,6 +92,7 @@ export function restoreState(data: SaveData): {
   climate: Climate;
   ocean: Ocean;
   geology: Geology;
+  soils: Soils;
   hydrology: Hydrology;
 } {
   const clock = new GameClock();
@@ -98,9 +104,11 @@ export function restoreState(data: SaveData): {
   // Геология строится раньше океана: ей нужна карта в начале партии, до потери суши берегов.
   const geology = new Geology(world, data.geology);
   const ocean = new Ocean(world, climate, data.ocean);
-  // Вода строится последней: ей нужны рельеф после календаря и климат.
-  const hydrology = new Hydrology(world, climate, ocean, data.hydrology);
-  return { world, clock, rng, climate, ocean, geology, hydrology };
+  // Почвы после климата и океана: тип читает климат. Вода берёт проницаемость грунта у почв.
+  const soils = new Soils(world, climate, data.soils);
+  // Вода строится последней: ей нужны рельеф после календаря, климат и почвы.
+  const hydrology = new Hydrology(world, climate, ocean, data.hydrology, soils.permeability);
+  return { world, clock, rng, climate, ocean, geology, soils, hydrology };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -220,6 +228,16 @@ export function parseSave(text: string): LoadResult {
     hydrology = checked;
   }
 
+  // почвы
+  let soils: SoilsState | undefined;
+  if (raw.soils === undefined) {
+    if (raw.version < 6) filled.push("soils");
+  } else {
+    const checked = validateSoilsState(raw.soils, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние почв.");
+    soils = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -232,6 +250,7 @@ export function parseSave(text: string): LoadResult {
       ...(ocean ? { ocean } : {}),
       ...(geology ? { geology } : {}),
       ...(hydrology ? { hydrology } : {}),
+      ...(soils ? { soils } : {}),
     },
     filled,
   };
