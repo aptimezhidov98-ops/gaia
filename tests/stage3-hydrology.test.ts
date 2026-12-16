@@ -164,7 +164,7 @@ test("ледники: группы соседних ячеек со льдом, 
 });
 
 test("вода сохраняется, и после загрузки мир идёт так же, как без сохранения", () => {
-  const g = setup();
+  const g = setup(true);
   g.climate.addGreenhouse(2);
   months(g, 12 * 5 + 3);
   const data = captureState(7, DEFAULT_SETTINGS, g.clock, g.rng, g.climate, g.ocean, undefined, g.hydrology);
