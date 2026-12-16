@@ -22,13 +22,11 @@ function setup(withSoils = false) {
   const climate = new Climate(world);
   const ocean = new Ocean(world, climate);
   // В игре вода берёт проницаемость у почв; в большинстве проверок она одна для всех ячеек.
-  const permeability = withSoils ? new Soils(world, climate).permeability : undefined;
-  const hydrology = new Hydrology(world, climate, ocean, undefined, permeability);
-  const clock = new GameClock();
+  const soils = withSoils ? new Soils(world, climate) : undefined;
+  const hydrology = new Hydrology(world, climate, ocean, undefined, soils?.permeability);  const clock = new GameClock();
   clock.setSpeed("fast");
   const rng = new Rng(7);
-  return { world, climate, ocean, hydrology, clock, rng };
-}
+  return { world, climate, ocean, hydrology, soils, clock, rng };}
 type Game = ReturnType<typeof setup>;
 
 function months(g: Game, count: number): void {
@@ -167,7 +165,7 @@ test("вода сохраняется, и после загрузки мир и�
   const g = setup(true);
   g.climate.addGreenhouse(2);
   months(g, 12 * 5 + 3);
-  const data = captureState(7, DEFAULT_SETTINGS, g.clock, g.rng, g.climate, g.ocean, undefined, g.hydrology);
+  const data = captureState(7, DEFAULT_SETTINGS, g.clock, g.rng, g.climate, g.ocean, undefined, g.hydrology, g.soils);
   const loaded = parseSave(serializeSave(data));
   assert.ok(loaded.ok);
   assert.deepEqual(loaded.data, data);
@@ -184,6 +182,7 @@ test("вода сохраняется, и после загрузки мир и�
       climate: restored.climate,
       ocean: restored.ocean,
       hydrology: restored.hydrology,
+      soils: restored.soils,
       clock: restored.clock,
       rng: restored.rng,
     },
