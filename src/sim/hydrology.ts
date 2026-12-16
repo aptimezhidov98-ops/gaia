@@ -146,7 +146,13 @@ export class Hydrology {
    * Без saved: новый мир, состояние получается прогоном нормального климата.
    * С saved: продолжение сохранённой партии.
    */
-  constructor(input: HydrologyInput, climate: ClimateReader, ocean: OceanSink, saved?: HydrologyState) {
+    constructor(
+    input: HydrologyInput,
+    climate: ClimateReader,
+    ocean: OceanSink,
+    saved?: HydrologyState,
+    permeability?: number[],
+  ) {
     this.cells = input.cells;
     this.terrain = input.terrain;
     this.climate = climate;
@@ -155,7 +161,7 @@ export class Hydrology {
     this.isLand = input.terrain.map((t) => t.landShare > 0);
     this.seaCells = Math.max(1, this.isLand.filter((l) => !l).length);
     this.evap = new Array<number>(this.n).fill(0);
-    this.permeability = new Array<number>(this.n).fill(PERMEABILITY_DEFAULT);
+    this.permeability = permeability ?? new Array<number>(this.n).fill(PERMEABILITY_DEFAULT);
     this.rebuildRouting();
     this.st = saved ? this.copyState(saved) : this.spinUp();
   }
