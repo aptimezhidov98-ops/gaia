@@ -186,6 +186,7 @@ export class Soils {
 
   /** Год почв: смыв, оседание ниже по стоку, восстановление, спад загрязнения. */
   stepYear(water: WaterReader): void {
+    this.updateCover();
     const n = this.n;
     const st = this.st;
     const loss = new Array<number>(n).fill(0);
@@ -228,10 +229,17 @@ export class Soils {
 
   /** Из состояния получает проницаемость и условную защиту покрова. */
   private derive(): void {
-    const norm = this.climate.getState();
     for (let i = 0; i < this.n; i++) {
       const t = this.st.type[i];
       this.permeability[i] = t < 0 ? PERMEABILITY_SEA : INFO[SOIL_KINDS[t]].permeability;
+    }
+    this.updateCover();
+  }
+
+  /** Условная защита покрова по текущему климату (климат медленно сдвигается, поэтому читается каждый год). */
+  private updateCover(): void {
+    const norm = this.climate.getState();
+    for (let i = 0; i < this.n; i++) {
       const { meanT, meanP } = meanClimate(norm, i);
       // Чем влажнее, тем гуще покров; в холоде он реже.
       this.cover[i] = clamp((0.1 + meanP / 120) * (meanT < -5 ? 0.6 : 1), 0.05, 0.9);
