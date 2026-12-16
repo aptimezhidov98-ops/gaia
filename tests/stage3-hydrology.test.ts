@@ -17,11 +17,13 @@ import { Soils } from "../src/sim/soils.ts";
 import { createWorld, DEFAULT_SETTINGS } from "../src/sim/world.ts";
 import { doLoad, doSave } from "../src/ui/saveLoad.ts";
 
-function setup() {
+function setup(withSoils = false) {
   const world = createWorld();
   const climate = new Climate(world);
   const ocean = new Ocean(world, climate);
-  const hydrology = new Hydrology(world, climate, ocean);
+  // В игре вода берёт проницаемость у почв; в большинстве проверок она одна для всех ячеек.
+  const permeability = withSoils ? new Soils(world, climate).permeability : undefined;
+  const hydrology = new Hydrology(world, climate, ocean, undefined, permeability);
   const clock = new GameClock();
   clock.setSpeed("fast");
   const rng = new Rng(7);
