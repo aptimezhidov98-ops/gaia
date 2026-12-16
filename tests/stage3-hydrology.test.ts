@@ -13,6 +13,7 @@ import {
   serializeSave,
   SAVE_FORMAT_VERSION,
 } from "../src/sim/save.ts";
+import { Soils } from "../src/sim/soils.ts";
 import { createWorld, DEFAULT_SETTINGS } from "../src/sim/world.ts";
 import { doLoad, doSave } from "../src/ui/saveLoad.ts";
 
