@@ -13,11 +13,12 @@ const SPEED_LABELS: [Speed, string][] = [
 
 const LAYER_LABELS: [Layer, string][] = [
   ["map", "Карта"],
-  ["temperature", "Температура"],
+  ["temperature", "Темп."],
   ["precipitation", "Осадки"],
   ["water", "Вода"],
   ["rivers", "Реки"],
   ["soil", "Почвы"],
+  ["vegetation", "Растения"],
 ];
 
 export interface HudHandlers {
