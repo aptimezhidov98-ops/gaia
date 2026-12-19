@@ -3,6 +3,7 @@ import { calendarOf, type GameClock } from "../sim/clock.ts";
 import type { Climate } from "../sim/climate.ts";
 import type { Geology } from "../sim/geology.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
+import type { Microbes } from "../sim/microbes.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Rng } from "../sim/random.ts";
 import { captureState, loadGame, saveGame, type SaveStorage } from "../sim/save.ts";
@@ -30,12 +31,13 @@ export function doSave(
   hydrology?: Hydrology,
   soils?: Soils,
   vegetation?: Vegetation,
+  microbes?: Microbes,
 ): string {
   try {
     saveGame(
       storage,
       SLOT,
-      captureState(seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation),
+      captureState(seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes),
     );
   } catch {
     return "Не удалось сохранить: браузер не разрешает хранение данных для этой страницы.";
@@ -57,6 +59,7 @@ export function doLoad(
   hydrology?: Hydrology,
   soils?: Soils,
   vegetation?: Vegetation,
+  microbes?: Microbes,
 ): { message: string; seed?: number } {
   const result = loadGame(storage, SLOT);
   if (!result.ok) return { message: result.message };
@@ -76,8 +79,10 @@ export function doLoad(
   soils?.restore(data.soils);
   // Вода после почв: ей нужны рельеф после календаря, климат и почвы.
   hydrology?.restore(data.hydrology);
-  // Растительность последней: ей нужны климат, вода, океан и почвы.
+  // Растительность после воды: ей нужны климат, вода, океан и почвы.
   vegetation?.restore(data.vegetation);
+  // Микробы последними: им нужны климат, вода, океан, почвы и растения.
+  microbes?.restore(data.microbes);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
