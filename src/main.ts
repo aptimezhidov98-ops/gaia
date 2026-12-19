@@ -7,6 +7,7 @@ import { Hydrology } from "./sim/hydrology.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
+import { Vegetation } from "./sim/vegetation.ts";
 import { Globe } from "./render/globe.ts";
 import type { Layer } from "./render/palette.ts";
 import { createHud } from "./ui/hud.ts";
@@ -30,8 +31,11 @@ const geology = new Geology(world);
 const ocean = new Ocean(world, climate);
 // Почвы строятся после климата: тип почвы зависит от климата. Вода берёт у них проницаемость грунта.
 const soils = new Soils(world, climate);
-// Вода строится последней: ей нужны климат, рельеф и почвы, а растаявший лёд она отдаёт океану.
+// Вода строится после почв: ей нужны климат, рельеф и почвы, а растаявший лёд она отдаёт океану.
 const hydrology = new Hydrology(world, climate, ocean, undefined, soils.permeability);
+// Растительность последней: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
+const vegetation = new Vegetation(world, climate, hydrology, ocean, soils);
+soils.setCoverSource(vegetation);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -49,10 +53,12 @@ const hud = createHud(root, {
     hud.setLayer(layer);
   },
   onSave() {
-    hud.setMessage(doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils));
+    hud.setMessage(
+      doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation),
+    );
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology, hydrology, soils);
+    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation);
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
@@ -70,6 +76,15 @@ function showDate(): void {
   hud.setDate(`Лет с начала: ${d.year} · месяц ${d.month} · день ${d.day} · режим: ${mode}`);
 }
 
+/** Строка о растительности ячейки: стадия покрова, общая численность и главные виды. */
+function vegetationLine(cellId: number): string {
+  const top = vegetation
+    .topSpecies(cellId, 3)
+    .map((s) => `${s.species.name} ${Math.round(s.amount)}`)
+    .join(", ");
+  return `покров: ${vegetation.stageName(cellId)} · растений ${Math.round(vegetation.totalOf(cellId))}${top ? ` · ${top}` : ""}`;
+}
+
 function showCell(cellId: number | null): void {
   selectedCell = cellId;
   if (cellId === null) {
@@ -82,6 +97,7 @@ function showCell(cellId: number | null): void {
   const water = ocean.waterTemperature(cellId);
   const zone = geology.zoneOf(cellId);
   const soil = soils.kindOf(cellId);
+  const marine = water === null ? 0 : Math.round(vegetation.totalOf(cellId, true));
   hud.setInfo([
     `Ячейка ${cellId} · регион ${region} · блок ${world.regions[region].block}`,
     `${SURFACE_NAMES[t.surface]} · высота ${t.height} м · суша ${Math.round(t.landShare * 100)}%`,
@@ -104,6 +120,8 @@ function showCell(cellId: number | null): void {
       : [
           `почва: ${soilName(soil)} · плодородие ${Math.round(soils.fertilityOf(cellId))}% (потолок ${soils.ceilingOf(cellId)}%) · загрязнение ${Math.round(soils.pollutionOf(cellId))}`,
         ]),
+    ...(t.landShare > 0 ? [vegetationLine(cellId)] : []),
+    ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -121,7 +139,9 @@ try {
         geology.onTick(tick);
         // Вода после геологии: календарь мог поменять рельеф в этот же год.
         hydrology.onTick(tick);
-        // Почвы после воды: смыв читает сток и направление стока этого года.
+        // Растительность после воды: читает климат года, воду и почвы.
+        vegetation.onTick(tick);
+        // Почвы после растительности: смыв читает сток этого года и стадию покрова.
         soils.onTick(tick, hydrology);
         if (tick.kind === "month") climateChanged = true;
       }
@@ -135,6 +155,7 @@ try {
     ocean,
     hydrology,
     soils,
+    vegetation,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
