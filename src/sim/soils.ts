@@ -15,13 +15,15 @@
 // Защита покрова: если подключён источник покрова (растительность, setCoverSource), берётся стадия
 // растительного покрова; без него остаётся условное число по климату.
 //
+// Восстановление плодородия: плодородие подтягивается к потолку своего типа. Если подключён источник
+// вклада микробов (setFertilitySource), скорость зависит от их активности в ячейке; без него остаётся
+// ровная скорость.
+//
 // Опустынивание (п. 6): смена типа почвы на ступень вниз, чернозём в суглинок, суглинок в песок.
 // Решает растительность (долго совпадают низкое плодородие, сухость и голый покров),
 // а саму смену делает метод desertify.
 //
 // Что временно задано заменой (появится позже):
-//   - рост плодородия: пока медленный возврат к потолку типа почвы, потом опад растений и вклад
-//     микробов (документ «Микробы и грибы», п. 4);
 //   - загрязнение: источников пока нет (придёт «местное» загрязнение человечества).
 //
 // Случайности здесь нет. Все хранимые числа округляются до сотых, чтобы сохранение и загрузка
@@ -51,6 +53,11 @@ export type SoilKind = "chernozem" | "loam" | "clay" | "sand" | "mountain";
 /** Откуда почвы берут защиту от смыва: растительность отдаёт число 0-1 по ячейке. */
 export interface CoverSource {
   protectionOf(cellId: number): number;
+}
+
+/** Откуда почвы берут вклад микробов в плодородие: число 0-100 по ячейке. */
+export interface FertilitySource {
+  fertilityContributionOf(cellId: number): number;
 }
 
 interface KindInfo {
@@ -87,6 +94,9 @@ const PERMEABILITY_SEA = 0.25;
 const START_SHARE = 0.9;
 /** Доля пробела до потолка, которая восстанавливается за год. */
 const RECOVERY_RATE = 0.03;
+/** Во сколько раз микробы замедляют восстановление при нулевой активности и ускоряют при полной (0.5 и 1.2). */
+const MICRO_BASE = 0.5;
+const MICRO_RANGE = 0.7;
 /** Доля загрязнения, которая спадает сама за год. */
 const POLLUTION_DECAY = 0.03;
 /** Потеря плодородия за год (пунктов) на самом крутом склоне с полным стоком и без покрова. */
@@ -130,6 +140,8 @@ export class Soils {
   private cover: number[] = [];
   /** Растительность, если подключена. Без неё защита покрова считается условно по климату. */
   private coverSource: CoverSource | null = null;
+  /** Микробы, если подключены. Без них восстановление плодородия идёт ровно. */
+  private fertilitySource: FertilitySource | null = null;
 
   /**
    * Проницаемость грунта по ячейкам: её читает гидрология. Массив один и тот же всю партию,
@@ -177,12 +189,17 @@ export class Soils {
     return this.copyState(this.st);
   }
 
-  // ---------- подключение растительности ----------
+  // ---------- подключение растительности и микробов ----------
 
   /** Подключает (или отключает, если null) источник защиты покрова: стадию растительности. */
   setCoverSource(source: CoverSource | null): void {
     this.coverSource = source;
     this.updateCover();
+  }
+
+  /** Подключает (или отключает, если null) источник вклада микробов в плодородие. */
+  setFertilitySource(source: FertilitySource | null): void {
+    this.fertilitySource = source;
   }
 
   // ---------- воздействия (рычаги игрока и обмен с человечеством подключатся позже) ----------
@@ -245,7 +262,11 @@ export class Soils {
     for (let i = 0; i < n; i++) {
       if (st.type[i] < 0) continue;
       const ceiling = this.ceilingOf(i);
-      const recovery = RECOVERY_RATE * Math.max(0, ceiling - st.fertility[i]) * (1 - st.pollution[i] / 100);
+      const microFactor = this.fertilitySource
+        ? MICRO_BASE + (MICRO_RANGE * clamp(this.fertilitySource.fertilityContributionOf(i), 0, 100)) / 100
+        : 1;
+      const recovery =
+        RECOVERY_RATE * microFactor * Math.max(0, ceiling - st.fertility[i]) * (1 - st.pollution[i] / 100);
       st.fertility[i] = q2(clamp(st.fertility[i] - loss[i] + recovery + gain[i], 0, ceiling));
       // Округление до сотых не должно останавливать спад: у малых значений убавляем хотя бы сотую.
       const decayed = q2(clamp(st.pollution[i] * (1 - POLLUTION_DECAY), 0, 100));
