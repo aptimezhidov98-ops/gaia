@@ -10,13 +10,14 @@ import { Rng } from "./random.ts";
 import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
 import { Geology, validateGeologyState, type GeologyState } from "./geology.ts";
 import { Hydrology, validateHydrologyState, type HydrologyState } from "./hydrology.ts";
+import { Microbes, validateMicrobesState, type MicrobesState } from "./microbes.ts";
 import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
 import { Soils, validateSoilsState, type SoilsState } from "./soils.ts";
 import { Vegetation, validateVegetationState, type VegetationState } from "./vegetation.ts";
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 7;
+export const SAVE_FORMAT_VERSION = 8;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -40,6 +41,8 @@ export interface SaveData {
   soils?: SoilsState;
   /** Состояние растительности. Нет в сохранениях версий 1-6: тогда растительность строится заново (стадии и виды по условиям). */
   vegetation?: VegetationState;
+  /** Состояние микробов. Нет в сохранениях версий 1-7: тогда микробы строятся заново (числа равны целям по условиям). */
+  microbes?: MicrobesState;
 }
 
 export type LoadResult =
@@ -73,6 +76,7 @@ export function captureState(
   hydrology?: Hydrology,
   soils?: Soils,
   vegetation?: Vegetation,
+  microbes?: Microbes,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -86,6 +90,7 @@ export function captureState(
     ...(hydrology ? { hydrology: hydrology.getState() } : {}),
     ...(soils ? { soils: soils.getState() } : {}),
     ...(vegetation ? { vegetation: vegetation.getState() } : {}),
+    ...(microbes ? { microbes: microbes.getState() } : {}),
   };
 }
 
@@ -100,6 +105,7 @@ export function restoreState(data: SaveData): {
   soils: Soils;
   hydrology: Hydrology;
   vegetation: Vegetation;
+  microbes: Microbes;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
@@ -114,10 +120,13 @@ export function restoreState(data: SaveData): {
   const soils = new Soils(world, climate, data.soils);
   // Вода строится после почв: ей нужны рельеф после календаря, климат и проницаемость грунта.
   const hydrology = new Hydrology(world, climate, ocean, data.hydrology, soils.permeability);
-  // Растительность последней: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
+  // Растительность после воды: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
   const vegetation = new Vegetation(world, climate, hydrology, ocean, soils, data.vegetation);
   soils.setCoverSource(vegetation);
-  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation };
+  // Микробы последними: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
+  const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation, data.microbes);
+  soils.setFertilitySource(microbes);
+  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -257,6 +266,16 @@ export function parseSave(text: string): LoadResult {
     vegetation = checked;
   }
 
+  // микробы
+  let microbes: MicrobesState | undefined;
+  if (raw.microbes === undefined) {
+    if (raw.version < 8) filled.push("microbes");
+  } else {
+    const checked = validateMicrobesState(raw.microbes, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние микробов.");
+    microbes = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -271,6 +290,7 @@ export function parseSave(text: string): LoadResult {
       ...(hydrology ? { hydrology } : {}),
       ...(soils ? { soils } : {}),
       ...(vegetation ? { vegetation } : {}),
+      ...(microbes ? { microbes } : {}),
     },
     filled,
   };
