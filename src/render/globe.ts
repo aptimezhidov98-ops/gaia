@@ -7,6 +7,7 @@ import type { Climate } from "../sim/climate.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Soils } from "../sim/soils.ts";
+import type { Vegetation } from "../sim/vegetation.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
 import {
   cellColor,
@@ -14,6 +15,7 @@ import {
   mix,
   precipitationColor,
   SELECTED,
+  stageColor,
   temperatureColor,
   waterLayerColor,
   WHITE,
@@ -34,6 +36,7 @@ export class Globe {
   private ocean: Ocean | null;
   private hydrology: Hydrology | null;
   private soils: Soils | null;
+  private vegetation: Vegetation | null;
   private layer: Layer = "map";
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
@@ -49,6 +52,7 @@ export class Globe {
     ocean?: Ocean,
     hydrology?: Hydrology,
     soils?: Soils,
+    vegetation?: Vegetation,
   ) {
     this.container = container;
     this.world = world;
@@ -56,6 +60,7 @@ export class Globe {
     this.ocean = ocean ?? null;
     this.hydrology = hydrology ?? null;
     this.soils = soils ?? null;
+    this.vegetation = vegetation ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -111,13 +116,13 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура, осадки, вода, реки или почвы. */
+  /** Переключить слой: карта, температура, осадки, вода, реки, почвы или растения. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата, океана, воды и почв (после смены месяца или загрузки). */
+  /** Перекрасить по новому состоянию климата, океана, воды, почв и растений (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -142,6 +147,9 @@ export class Globe {
     }
     if (this.soils && this.layer === "soil" && this.soils.kindOf(id) !== null) {
       return fertilityColor(this.soils.fertilityOf(id));
+    }
+    if (this.vegetation && this.layer === "vegetation" && this.vegetation.stageOf(id) >= 0) {
+      return stageColor(this.vegetation.stageOf(id));
     }
     return base;
   }
