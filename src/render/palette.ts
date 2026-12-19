@@ -34,8 +34,8 @@ export function cellColor(t: Terrain): Rgb {
   return mix(SHALLOW, land, t.landShare);
 }
 
-/** Что показывает глобус: карта местности, слой климата, температура воды или реки и лёд. */
-export type Layer = "map" | "temperature" | "precipitation" | "water" | "rivers" | "soil";
+/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы или растения. */
+export type Layer = "map" | "temperature" | "precipitation" | "water" | "rivers" | "soil" | "vegetation";
 
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
@@ -101,3 +101,10 @@ const FERTILITY_STOPS: [number, Rgb][] = [
 
 /** Цвет по плодородию почвы в процентах: от светло-коричневого (бедная) к тёмно-зелёному (богатая). */
 export const fertilityColor = (percent: number): Rgb => gradient(FERTILITY_STOPS, percent);
+
+/** Цвета стадий покрова: голая почва, трава, кустарник, молодой лес, зрелый лес. */
+const STAGE_COLORS: Rgb[] = [hex(0xc9b38a), hex(0xb7d35c), hex(0x8aa83e), hex(0x3f9a45), hex(0x1c6b34)];
+
+/** Цвет по стадии растительного покрова (0-4): от светло-коричневого к тёмно-зелёному. */
+export const stageColor = (stage: number): Rgb =>
+  STAGE_COLORS[Math.max(0, Math.min(STAGE_COLORS.length - 1, Math.round(stage)))];
