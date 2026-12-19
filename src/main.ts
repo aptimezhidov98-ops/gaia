@@ -4,6 +4,7 @@ import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Climate } from "./sim/climate.ts";
 import { Geology, zoneName } from "./sim/geology.ts";
 import { Hydrology } from "./sim/hydrology.ts";
+import { Microbes } from "./sim/microbes.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
@@ -33,9 +34,12 @@ const ocean = new Ocean(world, climate);
 const soils = new Soils(world, climate);
 // Вода строится после почв: ей нужны климат, рельеф и почвы, а растаявший лёд она отдаёт океану.
 const hydrology = new Hydrology(world, climate, ocean, undefined, soils.permeability);
-// Растительность последней: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
+// Растительность после воды: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
 const vegetation = new Vegetation(world, climate, hydrology, ocean, soils);
 soils.setCoverSource(vegetation);
+// Микробы последними: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
+const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation);
+soils.setFertilitySource(microbes);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -54,11 +58,23 @@ const hud = createHud(root, {
   },
   onSave() {
     hud.setMessage(
-      doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation),
+      doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes),
     );
   },
   onLoad() {
-    const result = doLoad(storage, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation);
+    const result = doLoad(
+      storage,
+      settings,
+      clock,
+      rng,
+      climate,
+      ocean,
+      geology,
+      hydrology,
+      soils,
+      vegetation,
+      microbes,
+    );
     if (result.seed !== undefined) {
       seed = result.seed;
       hud.setSpeed(clock.currentSpeed);
@@ -83,6 +99,18 @@ function vegetationLine(cellId: number): string {
     .map((s) => `${s.species.name} ${Math.round(s.amount)}`)
     .join(", ");
   return `покров: ${vegetation.stageName(cellId)} · растений ${Math.round(vegetation.totalOf(cellId))}${top ? ` · ${top}` : ""}`;
+}
+
+/** Строка о микробах ячейки: разложение и вклад в плодородие на суше, планктон в воде. */
+function microbesLine(cellId: number, land: boolean, wet: boolean): string {
+  const parts: string[] = [];
+  if (land) {
+    parts.push(
+      `разложение ${Math.round(microbes.decompositionOf(cellId))} · вклад в плодородие ${Math.round(microbes.fertilityContributionOf(cellId))}`,
+    );
+  }
+  if (wet) parts.push(`планктон ${Math.round(microbes.planktonOf(cellId))}`);
+  return `микробы: ${parts.join(" · ")}`;
 }
 
 function showCell(cellId: number | null): void {
@@ -122,6 +150,7 @@ function showCell(cellId: number | null): void {
         ]),
     ...(t.landShare > 0 ? [vegetationLine(cellId)] : []),
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
+    microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -141,7 +170,9 @@ try {
         hydrology.onTick(tick);
         // Растительность после воды: читает климат года, воду и почвы.
         vegetation.onTick(tick);
-        // Почвы после растительности: смыв читает сток этого года и стадию покрова.
+        // Микробы после растительности: читают покров этого года и загрязнение почв.
+        microbes.onTick(tick);
+        // Почвы после микробов: смыв читает сток этого года и стадию покрова, восстановление вклад микробов.
         soils.onTick(tick, hydrology);
         if (tick.kind === "month") climateChanged = true;
       }
