@@ -1,4 +1,4 @@
-// Почвы (документ «Почвы», п. 2-5, 9).
+// Почвы (документ «Почвы», п. 2-6, 9).
 //
 // Устройство в двух словах.
 // Физики почвы нет. У каждой ячейки суши три числа:
@@ -12,13 +12,17 @@
 //   и защита покрова. Часть смытого оседает в соседней ячейке ниже по стоку: склоны беднеют,
 //   речные долины со временем становятся плодородными.
 //
+// Защита покрова: если подключён источник покрова (растительность, setCoverSource), берётся стадия
+// растительного покрова; без него остаётся условное число по климату.
+//
+// Опустынивание (п. 6): смена типа почвы на ступень вниз, чернозём в суглинок, суглинок в песок.
+// Решает растительность (долго совпадают низкое плодородие, сухость и голый покров),
+// а саму смену делает метод desertify.
+//
 // Что временно задано заменой (появится позже):
-//   - покров растений: пока условное число по климату, потом стадия растительности
-//     (документ «Растительный мир», п. 6);
 //   - рост плодородия: пока медленный возврат к потолку типа почвы, потом опад растений и вклад
 //     микробов (документ «Микробы и грибы», п. 4);
 //   - загрязнение: источников пока нет (придёт «местное» загрязнение человечества).
-// Опустынивание (смена типа почвы) придёт вместе с растительным покровом.
 //
 // Случайности здесь нет. Все хранимые числа округляются до сотых, чтобы сохранение и загрузка
 // не меняли ход мира.
@@ -44,6 +48,11 @@ export interface SoilsState {
 
 export type SoilKind = "chernozem" | "loam" | "clay" | "sand" | "mountain";
 
+/** Откуда почвы берут защиту от смыва: растительность отдаёт число 0-1 по ячейке. */
+export interface CoverSource {
+  protectionOf(cellId: number): number;
+}
+
 interface KindInfo {
   name: string;
   /** Потолок плодородия, %. */
@@ -62,6 +71,9 @@ const INFO: Record<SoilKind, KindInfo> = {
   sand: { name: "песок", ceiling: 25, permeability: 0.55 },
   mountain: { name: "горная", ceiling: 35, permeability: 0.2 },
 };
+
+/** Ступень вниз при опустынивании. Глина и горная почва не опустыниваются. */
+const DESERT_NEXT: Partial<Record<SoilKind, SoilKind>> = { chernozem: "loam", loam: "sand" };
 
 export const soilName = (kind: SoilKind): string => INFO[kind].name;
 
@@ -114,8 +126,10 @@ export class Soils {
   private readonly climate: ClimateReader;
   private readonly n: number;
   private st: SoilsState;
-  /** Условная защита покрова 0-1 (временная замена стадии растительности). Не сохраняется. */
+  /** Защита покрова 0-1. Не сохраняется: читается заново каждый год. */
   private cover: number[] = [];
+  /** Растительность, если подключена. Без неё защита покрова считается условно по климату. */
+  private coverSource: CoverSource | null = null;
 
   /**
    * Проницаемость грунта по ячейкам: её читает гидрология. Массив один и тот же всю партию,
@@ -163,6 +177,14 @@ export class Soils {
     return this.copyState(this.st);
   }
 
+  // ---------- подключение растительности ----------
+
+  /** Подключает (или отключает, если null) источник защиты покрова: стадию растительности. */
+  setCoverSource(source: CoverSource | null): void {
+    this.coverSource = source;
+    this.updateCover();
+  }
+
   // ---------- воздействия (рычаги игрока и обмен с человечеством подключатся позже) ----------
 
   /** Меняет плодородие ячейки суши, не выше потолка типа и не ниже нуля. Неверное число ничего не меняет. */
@@ -175,6 +197,22 @@ export class Soils {
   addPollution(cellId: number, delta: number): void {
     if (!Number.isFinite(delta) || this.st.type[cellId] < 0) return;
     this.st.pollution[cellId] = q2(clamp(this.st.pollution[cellId] + delta, 0, 100));
+  }
+
+  /**
+   * Опустынивание: тип почвы на ступень вниз (чернозём в суглинок, суглинок в песок).
+   * Глина, горная почва и море не меняются. Плодородие не остаётся выше нового потолка,
+   * проницаемость для воды обновляется на месте. Возвращает true, если тип сменился.
+   */
+  desertify(cellId: number): boolean {
+    const kind = this.kindOf(cellId);
+    if (kind === null) return false;
+    const next = DESERT_NEXT[kind];
+    if (next === undefined) return false;
+    this.st.type[cellId] = SOIL_KINDS.indexOf(next);
+    this.st.fertility[cellId] = q2(Math.min(this.st.fertility[cellId], INFO[next].ceiling));
+    this.permeability[cellId] = INFO[next].permeability;
+    return true;
   }
 
   // ---------- часы ----------
@@ -227,7 +265,7 @@ export class Soils {
 
   // ---------- внутреннее ----------
 
-  /** Из состояния получает проницаемость и условную защиту покрова. */
+  /** Из состояния получает проницаемость и защиту покрова. */
   private derive(): void {
     for (let i = 0; i < this.n; i++) {
       const t = this.st.type[i];
@@ -236,8 +274,15 @@ export class Soils {
     this.updateCover();
   }
 
-  /** Условная защита покрова по текущему климату (климат медленно сдвигается, поэтому читается каждый год). */
+  /**
+   * Защита покрова: от растительности, если она подключена; иначе условно по текущему климату
+   * (климат медленно сдвигается, поэтому читается каждый год).
+   */
   private updateCover(): void {
+    if (this.coverSource) {
+      for (let i = 0; i < this.n; i++) this.cover[i] = clamp(this.coverSource.protectionOf(i), 0, 1);
+      return;
+    }
     const norm = this.climate.getState();
     for (let i = 0; i < this.n; i++) {
       const { meanT, meanP } = meanClimate(norm, i);
