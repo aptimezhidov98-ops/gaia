@@ -160,7 +160,7 @@ test("старое сохранение без почв открывается: 
   const loaded = parseSave(JSON.stringify(old));
   assert.ok(loaded.ok);
   assert.equal(loaded.data.soils, undefined);
-  assert.deepEqual(loaded.filled, ["soils", "vegetation", "microbes"]);
+  assert.deepEqual(loaded.filled, ["soils", "vegetation", "microbes", "animals"]);
   const restored = restoreState(loaded.data);
   assert.deepEqual(restored.soils.getState(), new Soils(restored.world, restored.climate).getState());
   assert.ok(validateSoilsState(restored.soils.getState(), restored.world.cells.length));
