@@ -7,6 +7,7 @@
 import { cellCount } from "./grid.ts";
 import { GameClock, type ClockState, type Speed } from "./clock.ts";
 import { Rng } from "./random.ts";
+import { Animals, validateAnimalsState, type AnimalsState } from "./animals.ts";
 import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
 import { Geology, validateGeologyState, type GeologyState } from "./geology.ts";
 import { Hydrology, validateHydrologyState, type HydrologyState } from "./hydrology.ts";
@@ -17,7 +18,7 @@ import { Vegetation, validateVegetationState, type VegetationState } from "./veg
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 8;
+export const SAVE_FORMAT_VERSION = 9;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -43,6 +44,8 @@ export interface SaveData {
   vegetation?: VegetationState;
   /** Состояние микробов. Нет в сохранениях версий 1-7: тогда микробы строятся заново (числа равны целям по условиям). */
   microbes?: MicrobesState;
+  /** Состояние животных. Нет в сохранениях версий 1-8: тогда животные строятся заново (численности по условиям, затем прогон). */
+  animals?: AnimalsState;
 }
 
 export type LoadResult =
@@ -77,6 +80,7 @@ export function captureState(
   soils?: Soils,
   vegetation?: Vegetation,
   microbes?: Microbes,
+  animals?: Animals,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -91,6 +95,7 @@ export function captureState(
     ...(soils ? { soils: soils.getState() } : {}),
     ...(vegetation ? { vegetation: vegetation.getState() } : {}),
     ...(microbes ? { microbes: microbes.getState() } : {}),
+    ...(animals ? { animals: animals.getState() } : {}),
   };
 }
 
@@ -106,6 +111,7 @@ export function restoreState(data: SaveData): {
   hydrology: Hydrology;
   vegetation: Vegetation;
   microbes: Microbes;
+  animals: Animals;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
@@ -123,10 +129,12 @@ export function restoreState(data: SaveData): {
   // Растительность после воды: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
   const vegetation = new Vegetation(world, climate, hydrology, ocean, soils, data.vegetation);
   soils.setCoverSource(vegetation);
-  // Микробы последними: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
+  // Микробы после растений: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
   const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation, data.microbes);
   soils.setFertilitySource(microbes);
-  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes };
+  // Животные последними: им нужны климат, вода, океан, растения и планктон микробов.
+  const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes, data.animals);
+  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -276,6 +284,16 @@ export function parseSave(text: string): LoadResult {
     microbes = checked;
   }
 
+  // животные
+  let animals: AnimalsState | undefined;
+  if (raw.animals === undefined) {
+    if (raw.version < 9) filled.push("animals");
+  } else {
+    const checked = validateAnimalsState(raw.animals, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние животных.");
+    animals = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -291,6 +309,7 @@ export function parseSave(text: string): LoadResult {
       ...(soils ? { soils } : {}),
       ...(vegetation ? { vegetation } : {}),
       ...(microbes ? { microbes } : {}),
+      ...(animals ? { animals } : {}),
     },
     filled,
   };
