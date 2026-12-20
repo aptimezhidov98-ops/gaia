@@ -34,8 +34,8 @@ export function cellColor(t: Terrain): Rgb {
   return mix(SHALLOW, land, t.landShare);
 }
 
-/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы или растения. */
-export type Layer = "map" | "temperature" | "precipitation" | "water" | "rivers" | "soil" | "vegetation";
+/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы, растения или животные. */
+export type Layer = "map" | "temperature" | "precipitation" | "water" | "rivers" | "soil" | "vegetation" | "animals";
 
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
@@ -108,3 +108,19 @@ const STAGE_COLORS: Rgb[] = [hex(0xc9b38a), hex(0xb7d35c), hex(0x8aa83e), hex(0x
 /** Цвет по стадии растительного покрова (0-4): от светло-коричневого к тёмно-зелёному. */
 export const stageColor = (stage: number): Rgb =>
   STAGE_COLORS[Math.max(0, Math.min(STAGE_COLORS.length - 1, Math.round(stage)))];
+
+const ANIMAL_STOPS: [number, Rgb][] = [
+  [0, hex(0xf4e3a1)],
+  [25, hex(0xf2a541)],
+  [55, hex(0xd4572a)],
+  [100, hex(0x6b1f1a)],
+];
+
+/** Цвет по численности группы животных 0-100: от бледно-жёлтого (мало) к тёмно-красному (много). */
+export const animalColor = (amount: number): Rgb => gradient(ANIMAL_STOPS, amount);
+
+/** Слой «Животные»: там, где группы нет, остаётся карта; где есть, цвет плотности поверх карты. */
+export function animalLayerColor(base: Rgb, amount: number): Rgb {
+  if (!(amount >= 0.05)) return base;
+  return mix(base, animalColor(amount), clamp01(0.35 + amount / 40));
+}

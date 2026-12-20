@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { World } from "../sim/world.ts";
+import type { Animals } from "../sim/animals.ts";
 import type { Climate } from "../sim/climate.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { Ocean } from "../sim/ocean.ts";
@@ -10,6 +11,7 @@ import type { Soils } from "../sim/soils.ts";
 import type { Vegetation } from "../sim/vegetation.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
 import {
+  animalLayerColor,
   cellColor,
   fertilityColor,
   mix,
@@ -37,7 +39,10 @@ export class Globe {
   private hydrology: Hydrology | null;
   private soils: Soils | null;
   private vegetation: Vegetation | null;
+  private animals: Animals | null;
   private layer: Layer = "map";
+  /** Какая группа животных показана в слое «Животные» (номер в списке групп). */
+  private animalGroup = 0;
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
   private onFrame: (realSeconds: number) => void;
@@ -53,6 +58,7 @@ export class Globe {
     hydrology?: Hydrology,
     soils?: Soils,
     vegetation?: Vegetation,
+    animals?: Animals,
   ) {
     this.container = container;
     this.world = world;
@@ -61,6 +67,7 @@ export class Globe {
     this.hydrology = hydrology ?? null;
     this.soils = soils ?? null;
     this.vegetation = vegetation ?? null;
+    this.animals = animals ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -116,13 +123,19 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура, осадки, вода, реки, почвы или растения. */
+  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения или животные. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата, океана, воды, почв и растений (после смены месяца или загрузки). */
+  /** Какую группу животных показывает слой «Животные» (номер в списке групп). */
+  setAnimalGroup(group: number): void {
+    this.animalGroup = group;
+    this.recolor();
+  }
+
+  /** Перекрасить по новому состоянию климата, океана, воды, почв, растений и животных (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -150,6 +163,9 @@ export class Globe {
     }
     if (this.vegetation && this.layer === "vegetation" && this.vegetation.stageOf(id) >= 0) {
       return stageColor(this.vegetation.stageOf(id));
+    }
+    if (this.animals && this.layer === "animals") {
+      return animalLayerColor(base, this.animals.populationOf(id, this.animalGroup));
     }
     return base;
   }
