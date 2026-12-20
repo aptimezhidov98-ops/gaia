@@ -9,6 +9,7 @@ import { Ocean } from "../src/sim/ocean.ts";
 import { Rng } from "../src/sim/random.ts";
 import { Soils, type CoverSource } from "../src/sim/soils.ts";
 import { Hydrology } from "../src/sim/hydrology.ts";
+import { Microbes } from "../src/sim/microbes.ts";
 import { STAGE_CAPACITY, STAGE_COUNT, Vegetation } from "../src/sim/vegetation.ts";
 import { SPECIES, SPECIES_COUNT } from "../src/sim/vegetationData.ts";
 import {
@@ -32,6 +33,7 @@ interface Setup {
   soils: Soils;
   hydrology: Hydrology;
   vegetation: Vegetation;
+  microbes: Microbes;
 }
 
 function setup(): Setup {
@@ -45,8 +47,9 @@ function setup(): Setup {
   const hydrology = new Hydrology(world, climate, ocean, undefined, soils.permeability);
   const vegetation = new Vegetation(world, climate, hydrology, ocean, soils);
   soils.setCoverSource(vegetation);
-  return { world, clock, rng: new Rng(1), climate, geology, ocean, soils, hydrology, vegetation };
-}
+  const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation);
+  soils.setFertilitySource(microbes);
+  return { world, clock, rng: new Rng(1), climate, geology, ocean, soils, hydrology, vegetation, microbes };}
 
 /** Тот же порядок, что в main.ts. */
 function tickAll(s: Setup, tick: Tick): void {
@@ -55,6 +58,7 @@ function tickAll(s: Setup, tick: Tick): void {
   s.geology.onTick(tick);
   s.hydrology.onTick(tick);
   s.vegetation.onTick(tick);
+  s.microbes.onTick(tick);
   s.soils.onTick(tick, s.hydrology);
 }
 
@@ -267,7 +271,7 @@ test("тот же старт даёт тот же результат", () => {
 test("сохранение и загрузка: растительность и ход после загрузки те же", () => {
   const a = setup();
   years(a, 10);
-  const data = captureState(1, DEFAULT_SETTINGS, a.clock, a.rng, a.climate, a.ocean, a.geology, a.hydrology, a.soils, a.vegetation);
+  const data = captureState(1, DEFAULT_SETTINGS, a.clock, a.rng, a.climate, a.ocean, a.geology, a.hydrology, a.soils, a.vegetation, a.microbes);
   assert.equal(data.version, SAVE_FORMAT_VERSION);
   assert.ok(data.vegetation);
   const parsed = parseSave(serializeSave(data));
