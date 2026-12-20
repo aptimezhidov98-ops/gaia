@@ -1,5 +1,6 @@
 // Что делают кнопки «Сохранить» и «Загрузить». Отдельно от экрана, чтобы проверять тестами.
 import { calendarOf, type GameClock } from "../sim/clock.ts";
+import type { Animals } from "../sim/animals.ts";
 import type { Climate } from "../sim/climate.ts";
 import type { Geology } from "../sim/geology.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
@@ -32,12 +33,13 @@ export function doSave(
   soils?: Soils,
   vegetation?: Vegetation,
   microbes?: Microbes,
+  animals?: Animals,
 ): string {
   try {
     saveGame(
       storage,
       SLOT,
-      captureState(seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes),
+      captureState(seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals),
     );
   } catch {
     return "Не удалось сохранить: браузер не разрешает хранение данных для этой страницы.";
@@ -60,6 +62,7 @@ export function doLoad(
   soils?: Soils,
   vegetation?: Vegetation,
   microbes?: Microbes,
+  animals?: Animals,
 ): { message: string; seed?: number } {
   const result = loadGame(storage, SLOT);
   if (!result.ok) return { message: result.message };
@@ -81,8 +84,10 @@ export function doLoad(
   hydrology?.restore(data.hydrology);
   // Растительность после воды: ей нужны климат, вода, океан и почвы.
   vegetation?.restore(data.vegetation);
-  // Микробы последними: им нужны климат, вода, океан, почвы и растения.
+  // Микробы после растений: им нужны климат, вода, океан, почвы и растения.
   microbes?.restore(data.microbes);
+  // Животные последними: им нужны климат, вода, океан, растения и микробы.
+  animals?.restore(data.animals);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }

@@ -1,6 +1,7 @@
 // Простая панель поверх глобуса: дата, скорость времени, слой карты, сохранение и загрузка,
 // сведения о выбранной ячейке. Только интерфейс: логики мира здесь нет.
 import type { Speed } from "../sim/clock.ts";
+import { GROUPS } from "../sim/animalsData.ts";
 import type { Layer } from "../render/palette.ts";
 
 const SPEED_LABELS: [Speed, string][] = [
@@ -19,11 +20,14 @@ const LAYER_LABELS: [Layer, string][] = [
   ["rivers", "Реки"],
   ["soil", "Почвы"],
   ["vegetation", "Растения"],
+  ["animals", "Животные"],
 ];
 
 export interface HudHandlers {
   onSpeed(speed: Speed): void;
   onLayer(layer: Layer): void;
+  /** Игрок выбрал группу животных в слое «Животные» (номер в списке групп). */
+  onAnimalGroup(group: number): void;
   onSave(): void;
   onLoad(): void;
 }
@@ -32,6 +36,7 @@ export interface Hud {
   setDate(text: string): void;
   setSpeed(speed: Speed): void;
   setLayer(layer: Layer): void;
+  setAnimalGroup(group: number): void;
   setInfo(lines: string[]): void;
   /** Короткое сообщение игроку, само исчезает через несколько секунд. */
   setMessage(text: string): void;
@@ -59,10 +64,21 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   const info = el("div", `${panel}font-size:14px;line-height:1.4;margin-bottom:6px;`, bottom);
   info.style.display = "none";
 
-  const layerBar = el("div", "display:flex;gap:6px;margin-bottom:6px;", bottom);
+  // Выбор группы животных: виден только в слое «Животные».
+  const groupBar = el("div", "display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px;", bottom);
+  const groupButtons: HTMLElement[] = [];
+  GROUPS.forEach((group, index) => {
+    const b = el("button", BUTTON_CSS + "font-size:12px;min-width:30%;", groupBar);
+    b.textContent = group.short;
+    b.addEventListener("click", () => handlers.onAnimalGroup(index));
+    groupButtons.push(b);
+  });
+
+  // Восемь кнопок слоёв идут в два ряда по четыре.
+  const layerBar = el("div", "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;", bottom);
   const layerButtons = new Map<Layer, HTMLElement>();
   for (const [layer, label] of LAYER_LABELS) {
-    const b = el("button", BUTTON_CSS + "font-size:12px;", layerBar);
+    const b = el("button", BUTTON_CSS + "font-size:12px;min-width:22%;", layerBar);
     b.textContent = label;
     b.addEventListener("click", () => handlers.onLayer(layer));
     layerButtons.set(layer, b);
@@ -100,6 +116,12 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
       for (const [l, b] of layerButtons) {
         b.style.background = l === layer ? "#2f6fb0" : "rgba(8,12,22,0.78)";
       }
+      groupBar.style.display = layer === "animals" ? "flex" : "none";
+    },
+    setAnimalGroup(group) {
+      groupButtons.forEach((b, index) => {
+        b.style.background = index === group ? "#2f6fb0" : "rgba(8,12,22,0.78)";
+      });
     },
     setInfo(lines) {
       info.style.display = lines.length ? "block" : "none";
