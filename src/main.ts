@@ -1,6 +1,8 @@
 // Точка входа веб-версии: собирает мир, часы, климат, глобус и панель.
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
+import { Animals } from "./sim/animals.ts";
+import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
 import { Climate } from "./sim/climate.ts";
 import { Geology, zoneName } from "./sim/geology.ts";
 import { Hydrology } from "./sim/hydrology.ts";
@@ -37,14 +39,18 @@ const hydrology = new Hydrology(world, climate, ocean, undefined, soils.permeabi
 // Растительность после воды: ей нужны климат, вода, океан и почвы. Почвы читают у неё защиту от смыва.
 const vegetation = new Vegetation(world, climate, hydrology, ocean, soils);
 soils.setCoverSource(vegetation);
-// Микробы последними: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
+// Микробы после растений: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
 const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation);
 soils.setFertilitySource(microbes);
+// Животные последними: им нужны климат, вода, океан, растения и планктон микробов.
+const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
 let globe: Globe | null = null;
 let selectedCell: number | null = null;
+/** Какая группа животных показана в слое «Животные». */
+let animalGroup = 0;
 
 const hud = createHud(root, {
   onSpeed(speed: Speed) {
@@ -56,9 +62,14 @@ const hud = createHud(root, {
     globe?.setLayer(layer);
     hud.setLayer(layer);
   },
+  onAnimalGroup(group: number) {
+    animalGroup = group;
+    globe?.setAnimalGroup(group);
+    hud.setAnimalGroup(group);
+  },
   onSave() {
     hud.setMessage(
-      doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes),
+      doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals),
     );
   },
   onLoad() {
@@ -74,6 +85,7 @@ const hud = createHud(root, {
       soils,
       vegetation,
       microbes,
+      animals,
     );
     if (result.seed !== undefined) {
       seed = result.seed;
@@ -111,6 +123,16 @@ function microbesLine(cellId: number, land: boolean, wet: boolean): string {
   }
   if (wet) parts.push(`планктон ${Math.round(microbes.planktonOf(cellId))}`);
   return `микробы: ${parts.join(" · ")}`;
+}
+
+/** Строка о животных ячейки: группы, которых там не меньше единицы. */
+function animalsLine(cellId: number): string {
+  const parts: string[] = [];
+  for (let g = 0; g < GROUP_COUNT; g++) {
+    const amount = animals.populationOf(cellId, g);
+    if (amount >= 1) parts.push(`${GROUPS[g].name} ${Math.round(amount)}`);
+  }
+  return `животные: ${parts.length ? parts.join(" · ") : "нет"}`;
 }
 
 function showCell(cellId: number | null): void {
@@ -151,6 +173,7 @@ function showCell(cellId: number | null): void {
     ...(t.landShare > 0 ? [vegetationLine(cellId)] : []),
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
+    animalsLine(cellId),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -172,6 +195,8 @@ try {
         vegetation.onTick(tick);
         // Микробы после растительности: читают покров этого года и загрязнение почв.
         microbes.onTick(tick);
+        // Животные после микробов: читают растения и планктон этого года.
+        animals.onTick(tick);
         // Почвы после микробов: смыв читает сток этого года и стадию покрова, восстановление вклад микробов.
         soils.onTick(tick, hydrology);
         if (tick.kind === "month") climateChanged = true;
@@ -187,10 +212,13 @@ try {
     hydrology,
     soils,
     vegetation,
+    animals,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
 }
 hud.setSpeed("pause");
 hud.setLayer("map");
+hud.setAnimalGroup(animalGroup);
+globe?.setAnimalGroup(animalGroup);
 showDate();
