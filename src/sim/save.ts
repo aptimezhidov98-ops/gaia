@@ -10,6 +10,7 @@ import { Rng } from "./random.ts";
 import { Animals, validateAnimalsState, type AnimalsState } from "./animals.ts";
 import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
 import { Geology, validateGeologyState, type GeologyState } from "./geology.ts";
+import { Humans, validateHumansState, type HumansState } from "./humans.ts";
 import { Hydrology, validateHydrologyState, type HydrologyState } from "./hydrology.ts";
 import { Microbes, validateMicrobesState, type MicrobesState } from "./microbes.ts";
 import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
@@ -18,7 +19,7 @@ import { Vegetation, validateVegetationState, type VegetationState } from "./veg
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 10;
+export const SAVE_FORMAT_VERSION = 11;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -46,6 +47,8 @@ export interface SaveData {
   microbes?: MicrobesState;
   /** Состояние животных. Нет в сохранениях версий 1-8: тогда животные строятся заново (численности по условиям, затем прогон). */
   animals?: AnimalsState;
+  /** Люди и блоки человечества. Нет в сохранениях версий 1-10: тогда строятся заново (люди по условиям, склонности по карте и seed). */
+  humans?: HumansState;
 }
 
 export type LoadResult =
@@ -81,6 +84,7 @@ export function captureState(
   vegetation?: Vegetation,
   microbes?: Microbes,
   animals?: Animals,
+  humans?: Humans,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -96,6 +100,7 @@ export function captureState(
     ...(vegetation ? { vegetation: vegetation.getState() } : {}),
     ...(microbes ? { microbes: microbes.getState() } : {}),
     ...(animals ? { animals: animals.getState() } : {}),
+    ...(humans ? { humans: humans.getState() } : {}),
   };
 }
 
@@ -112,6 +117,7 @@ export function restoreState(data: SaveData): {
   vegetation: Vegetation;
   microbes: Microbes;
   animals: Animals;
+  humans: Humans;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
@@ -122,7 +128,7 @@ export function restoreState(data: SaveData): {
   // Геология строится раньше океана: ей нужна карта в начале партии, до потери суши берегов.
   const geology = new Geology(world, data.geology);
   const ocean = new Ocean(world, climate, data.ocean);
-  // Почвы после климата и океана: тип читает климат. Вода берёт проницаемость грунта у почв.
+  // Почвы после климата и океана: тип читает климат. Вода берёт у почв проницаемость грунта.
   const soils = new Soils(world, climate, data.soils);
   // Вода строится после почв: ей нужны рельеф после календаря, климат и проницаемость грунта.
   const hydrology = new Hydrology(world, climate, ocean, data.hydrology, soils.permeability);
@@ -132,9 +138,11 @@ export function restoreState(data: SaveData): {
   // Микробы после растений: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
   const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation, data.microbes);
   soils.setFertilitySource(microbes);
-  // Животные последними: им нужны климат, вода, океан, растения и планктон микробов.
+  // Животные: им нужны климат, вода, океан, растения и планктон микробов.
   const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes, data.animals);
-  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals };
+  // Люди последними: им нужны климат, вода и почвы. Склонности блоков в старом сохранении строятся по seed партии.
+  const humans = new Humans(world, data.seed, climate, hydrology, soils, data.humans);
+  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals, humans };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -294,6 +302,16 @@ export function parseSave(text: string): LoadResult {
     animals = checked;
   }
 
+  // люди и блоки человечества
+  let humans: HumansState | undefined;
+  if (raw.humans === undefined) {
+    if (raw.version < 11) filled.push("humans");
+  } else {
+    const checked = validateHumansState(raw.humans, cellCount(settings.frequency), settings.blockCount);
+    if (!checked) return invalid("В сохранении неверное состояние человечества.");
+    humans = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -310,6 +328,7 @@ export function parseSave(text: string): LoadResult {
       ...(vegetation ? { vegetation } : {}),
       ...(microbes ? { microbes } : {}),
       ...(animals ? { animals } : {}),
+      ...(humans ? { humans } : {}),
     },
     filled,
   };
