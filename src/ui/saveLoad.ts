@@ -3,6 +3,7 @@ import { calendarOf, type GameClock } from "../sim/clock.ts";
 import type { Animals } from "../sim/animals.ts";
 import type { Climate } from "../sim/climate.ts";
 import type { Geology } from "../sim/geology.ts";
+import type { Humans } from "../sim/humans.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { Microbes } from "../sim/microbes.ts";
 import type { Ocean } from "../sim/ocean.ts";
@@ -34,12 +35,27 @@ export function doSave(
   vegetation?: Vegetation,
   microbes?: Microbes,
   animals?: Animals,
+  humans?: Humans,
 ): string {
   try {
     saveGame(
       storage,
       SLOT,
-      captureState(seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals),
+      captureState(
+        seed,
+        settings,
+        clock,
+        rng,
+        climate,
+        ocean,
+        geology,
+        hydrology,
+        soils,
+        vegetation,
+        microbes,
+        animals,
+        humans,
+      ),
     );
   } catch {
     return "Не удалось сохранить: браузер не разрешает хранение данных для этой страницы.";
@@ -63,6 +79,7 @@ export function doLoad(
   vegetation?: Vegetation,
   microbes?: Microbes,
   animals?: Animals,
+  humans?: Humans,
 ): { message: string; seed?: number } {
   const result = loadGame(storage, SLOT);
   if (!result.ok) return { message: result.message };
@@ -86,8 +103,10 @@ export function doLoad(
   vegetation?.restore(data.vegetation);
   // Микробы после растений: им нужны климат, вода, океан, почвы и растения.
   microbes?.restore(data.microbes);
-  // Животные последними: им нужны климат, вода, океан, растения и микробы.
+  // Животные: им нужны климат, вода, океан, растения и микробы.
   animals?.restore(data.animals);
+  // Люди последними: им нужны климат, вода и почвы; склонности в старом сохранении строятся по seed сохранения.
+  humans?.restore(data.humans, data.seed);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
