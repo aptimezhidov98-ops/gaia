@@ -34,8 +34,17 @@ export function cellColor(t: Terrain): Rgb {
   return mix(SHALLOW, land, t.landShare);
 }
 
-/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы, растения или животные. */
-export type Layer = "map" | "temperature" | "precipitation" | "water" | "rivers" | "soil" | "vegetation" | "animals";
+/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы, растения, животные или люди. */
+export type Layer =
+  | "map"
+  | "temperature"
+  | "precipitation"
+  | "water"
+  | "rivers"
+  | "soil"
+  | "vegetation"
+  | "animals"
+  | "people";
 
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
@@ -123,4 +132,20 @@ export const animalColor = (amount: number): Rgb => gradient(ANIMAL_STOPS, amoun
 export function animalLayerColor(base: Rgb, amount: number): Rgb {
   if (!(amount >= 0.05)) return base;
   return mix(base, animalColor(amount), clamp01(0.35 + amount / 40));
+}
+
+const PEOPLE_STOPS: [number, Rgb][] = [
+  [0, hex(0xf3e5f5)],
+  [10000, hex(0xce93d8)],
+  [40000, hex(0x8e24aa)],
+  [100000, hex(0x4a0072)],
+];
+
+/** Цвет по числу людей в ячейке: от бледно-сиреневого (мало) к тёмно-фиолетовому (много). */
+export const peopleColor = (count: number): Rgb => gradient(PEOPLE_STOPS, count);
+
+/** Слой «Люди»: там, где людей нет, остаётся карта; где есть, цвет плотности поверх карты. */
+export function peopleLayerColor(base: Rgb, count: number): Rgb {
+  if (!(count >= 1)) return base;
+  return mix(base, peopleColor(count), clamp01(0.45 + count / 60000));
 }

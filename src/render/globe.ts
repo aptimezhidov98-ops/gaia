@@ -5,6 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { World } from "../sim/world.ts";
 import type { Animals } from "../sim/animals.ts";
 import type { Climate } from "../sim/climate.ts";
+import type { Humans } from "../sim/humans.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Soils } from "../sim/soils.ts";
@@ -15,6 +16,7 @@ import {
   cellColor,
   fertilityColor,
   mix,
+  peopleLayerColor,
   precipitationColor,
   SELECTED,
   stageColor,
@@ -40,6 +42,7 @@ export class Globe {
   private soils: Soils | null;
   private vegetation: Vegetation | null;
   private animals: Animals | null;
+  private humans: Humans | null;
   private layer: Layer = "map";
   /** Какая группа животных показана в слое «Животные» (номер в списке групп). */
   private animalGroup = 0;
@@ -59,6 +62,7 @@ export class Globe {
     soils?: Soils,
     vegetation?: Vegetation,
     animals?: Animals,
+    humans?: Humans,
   ) {
     this.container = container;
     this.world = world;
@@ -68,6 +72,7 @@ export class Globe {
     this.soils = soils ?? null;
     this.vegetation = vegetation ?? null;
     this.animals = animals ?? null;
+    this.humans = humans ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -123,7 +128,7 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения или животные. */
+  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения, животные или люди. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
@@ -135,7 +140,7 @@ export class Globe {
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата, океана, воды, почв, растений и животных (после смены месяца или загрузки). */
+  /** Перекрасить по новому состоянию климата, океана, воды, почв, растений, животных и людей (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -166,6 +171,9 @@ export class Globe {
     }
     if (this.animals && this.layer === "animals") {
       return animalLayerColor(base, this.animals.populationOf(id, this.animalGroup));
+    }
+    if (this.humans && this.layer === "people") {
+      return peopleLayerColor(base, this.humans.populationOf(id));
     }
     return base;
   }
