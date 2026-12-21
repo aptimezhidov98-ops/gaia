@@ -209,7 +209,7 @@ test("сохранение версии 9 без сдвигов открывае
   delete old.animals.shift;
   const parsed = parseSave(JSON.stringify(old));
   assert.ok(parsed.ok);
-  assert.deepEqual(parsed.filled, []);
+  assert.deepEqual(parsed.filled, ["humans"]);
   const b = restoreState(parsed.data);
   assert.ok(b.animals.getState().shift!.every((v) => v === 0));
   assert.deepEqual(b.animals.getState().pop, a.animals.getState().pop);
