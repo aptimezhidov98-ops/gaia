@@ -5,6 +5,7 @@ import { Animals } from "./sim/animals.ts";
 import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
 import { Climate } from "./sim/climate.ts";
 import { Geology, zoneName } from "./sim/geology.ts";
+import { Humans } from "./sim/humans.ts";
 import { Hydrology } from "./sim/hydrology.ts";
 import { Microbes } from "./sim/microbes.ts";
 import { Ocean } from "./sim/ocean.ts";
@@ -42,8 +43,10 @@ soils.setCoverSource(vegetation);
 // Микробы после растений: им нужны климат, вода, океан, почвы и растения. Почвы читают у них вклад в плодородие.
 const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetation);
 soils.setFertilitySource(microbes);
-// Животные последними: им нужны климат, вода, океан, растения и планктон микробов.
+// Животные: им нужны климат, вода, океан, растения и планктон микробов.
 const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes);
+// Люди последними: им нужны климат, вода и почвы.
+const humans = new Humans(world, INITIAL_SEED, climate, hydrology, soils);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -69,7 +72,22 @@ const hud = createHud(root, {
   },
   onSave() {
     hud.setMessage(
-      doSave(storage, seed, settings, clock, rng, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals),
+      doSave(
+        storage,
+        seed,
+        settings,
+        clock,
+        rng,
+        climate,
+        ocean,
+        geology,
+        hydrology,
+        soils,
+        vegetation,
+        microbes,
+        animals,
+        humans,
+      ),
     );
   },
   onLoad() {
@@ -86,6 +104,7 @@ const hud = createHud(root, {
       vegetation,
       microbes,
       animals,
+      humans,
     );
     if (result.seed !== undefined) {
       seed = result.seed;
@@ -135,6 +154,14 @@ function animalsLine(cellId: number): string {
   return `животные: ${parts.length ? parts.join(" · ") : "нет"}`;
 }
 
+const fmt = (n: number): string => Math.round(n).toLocaleString("ru-RU");
+
+/** Строка о людях ячейки и о блоке, которому она принадлежит: сколько людей и к чему тянется блок. */
+function humansLine(cellId: number): string {
+  const block = world.regions[world.regionOfCell[cellId]].block;
+  return `люди: ${fmt(humans.populationOf(cellId))} · блок ${block}: ${fmt(humans.blockPopulationOf(block))}, тянется к: ${humans.leaningNameOf(block)}`;
+}
+
 function showCell(cellId: number | null): void {
   selectedCell = cellId;
   if (cellId === null) {
@@ -174,6 +201,7 @@ function showCell(cellId: number | null): void {
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     animalsLine(cellId),
+    ...(t.landShare > 0 ? [humansLine(cellId)] : []),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -199,6 +227,7 @@ try {
         animals.onTick(tick);
         // Почвы после микробов: смыв читает сток этого года и стадию покрова, восстановление вклад микробов.
         soils.onTick(tick, hydrology);
+        // Люди пока не растут и не двигаются (рост и переселение придут в следующих кусках этапа 5).
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
@@ -213,6 +242,7 @@ try {
     soils,
     vegetation,
     animals,
+    humans,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
