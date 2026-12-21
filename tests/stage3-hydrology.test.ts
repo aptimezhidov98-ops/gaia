@@ -200,7 +200,7 @@ test("старое сохранение без воды открывается: 
   const loaded = parseSave(JSON.stringify(old));
   assert.ok(loaded.ok);
   assert.equal(loaded.data.hydrology, undefined);
-  assert.deepEqual(loaded.filled, ["hydrology", "soils", "vegetation", "microbes", "animals"]);
+  assert.deepEqual(loaded.filled, ["hydrology", "soils", "vegetation", "microbes", "animals", "humans"]);
   const restored = restoreState(loaded.data);
   assert.ok(restored.hydrology.riverCount > 0);
   assert.ok(validateHydrologyState(restored.hydrology.getState(), restored.world.cells.length));
