@@ -22,6 +22,7 @@ const LAYER_LABELS: [Layer, string][] = [
   ["vegetation", "Растения"],
   ["animals", "Животные"],
   ["people", "Люди"],
+  ["land", "Земля"],
 ];
 
 export interface HudHandlers {
@@ -75,11 +76,11 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
     groupButtons.push(b);
   });
 
-  // Девять кнопок слоёв идут в три ряда по три.
+  // Десять кнопок слоёв идут в два ряда по пять.
   const layerBar = el("div", "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;", bottom);
   const layerButtons = new Map<Layer, HTMLElement>();
   for (const [layer, label] of LAYER_LABELS) {
-    const b = el("button", BUTTON_CSS + "font-size:12px;min-width:30%;", layerBar);
+    const b = el("button", BUTTON_CSS + "font-size:11px;min-width:calc(20% - 6px);", layerBar);
     b.textContent = label;
     b.addEventListener("click", () => handlers.onLayer(layer));
     layerButtons.set(layer, b);

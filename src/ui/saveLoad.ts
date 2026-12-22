@@ -5,6 +5,7 @@ import type { Climate } from "../sim/climate.ts";
 import type { Geology } from "../sim/geology.ts";
 import type { Humans } from "../sim/humans.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
+import type { LandUse } from "../sim/landUse.ts";
 import type { Microbes } from "../sim/microbes.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Rng } from "../sim/random.ts";
@@ -36,6 +37,7 @@ export function doSave(
   microbes?: Microbes,
   animals?: Animals,
   humans?: Humans,
+  landUse?: LandUse,
 ): string {
   try {
     saveGame(
@@ -55,6 +57,7 @@ export function doSave(
         microbes,
         animals,
         humans,
+        landUse,
       ),
     );
   } catch {
@@ -80,6 +83,7 @@ export function doLoad(
   microbes?: Microbes,
   animals?: Animals,
   humans?: Humans,
+  landUse?: LandUse,
 ): { message: string; seed?: number } {
   const result = loadGame(storage, SLOT);
   if (!result.ok) return { message: result.message };
@@ -105,8 +109,10 @@ export function doLoad(
   microbes?.restore(data.microbes);
   // Животные: им нужны климат, вода, океан, растения и микробы.
   animals?.restore(data.animals);
-  // Люди последними: им нужны климат, вода и почвы; склонности в старом сохранении строятся по seed сохранения.
+  // Люди после остальных: им нужны климат, вода и почвы; склонности в старом сохранении строятся по seed сохранения.
   humans?.restore(data.humans, data.seed);
+  // Землепользование после людей и почв: в старом сохранении доли считаются заново из людей и плодородия.
+  landUse?.restore(data.landUse);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
