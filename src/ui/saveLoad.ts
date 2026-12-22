@@ -7,6 +7,7 @@ import type { Humans } from "../sim/humans.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { LandUse } from "../sim/landUse.ts";
 import type { Microbes } from "../sim/microbes.ts";
+import type { Nature } from "../sim/nature.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Rng } from "../sim/random.ts";
 import { captureState, loadGame, saveGame, type SaveStorage } from "../sim/save.ts";
@@ -38,6 +39,7 @@ export function doSave(
   animals?: Animals,
   humans?: Humans,
   landUse?: LandUse,
+  nature?: Nature,
 ): string {
   try {
     saveGame(
@@ -58,6 +60,7 @@ export function doSave(
         animals,
         humans,
         landUse,
+        nature,
       ),
     );
   } catch {
@@ -84,6 +87,7 @@ export function doLoad(
   animals?: Animals,
   humans?: Humans,
   landUse?: LandUse,
+  nature?: Nature,
 ): { message: string; seed?: number } {
   const result = loadGame(storage, SLOT);
   if (!result.ok) return { message: result.message };
@@ -113,6 +117,8 @@ export function doLoad(
   humans?.restore(data.humans, data.seed);
   // Землепользование после людей и почв: в старом сохранении доли считаются заново из людей и плодородия.
   landUse?.restore(data.landUse);
+  // Показатели природы последними: они читают всё остальное.
+  nature?.restore(data.nature);
   const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
