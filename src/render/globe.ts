@@ -7,6 +7,7 @@ import type { Animals } from "../sim/animals.ts";
 import type { Climate } from "../sim/climate.ts";
 import type { Humans } from "../sim/humans.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
+import type { LandUse } from "../sim/landUse.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Soils } from "../sim/soils.ts";
 import type { Vegetation } from "../sim/vegetation.ts";
@@ -15,6 +16,7 @@ import {
   animalLayerColor,
   cellColor,
   fertilityColor,
+  landLayerColor,
   mix,
   peopleLayerColor,
   precipitationColor,
@@ -43,6 +45,7 @@ export class Globe {
   private vegetation: Vegetation | null;
   private animals: Animals | null;
   private humans: Humans | null;
+  private landUse: LandUse | null;
   private layer: Layer = "map";
   /** Какая группа животных показана в слое «Животные» (номер в списке групп). */
   private animalGroup = 0;
@@ -63,6 +66,7 @@ export class Globe {
     vegetation?: Vegetation,
     animals?: Animals,
     humans?: Humans,
+    landUse?: LandUse,
   ) {
     this.container = container;
     this.world = world;
@@ -73,6 +77,7 @@ export class Globe {
     this.vegetation = vegetation ?? null;
     this.animals = animals ?? null;
     this.humans = humans ?? null;
+    this.landUse = landUse ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -128,7 +133,7 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения, животные или люди. */
+  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения, животные, люди или земля. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
@@ -140,7 +145,7 @@ export class Globe {
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата, океана, воды, почв, растений, животных и людей (после смены месяца или загрузки). */
+  /** Перекрасить по новому состоянию климата, океана, воды, почв, растений, животных, людей и земли (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -174,6 +179,9 @@ export class Globe {
     }
     if (this.humans && this.layer === "people") {
       return peopleLayerColor(base, this.humans.populationOf(id));
+    }
+    if (this.landUse && this.layer === "land") {
+      return landLayerColor(base, this.landUse.dominantOf(id));
     }
     return base;
   }

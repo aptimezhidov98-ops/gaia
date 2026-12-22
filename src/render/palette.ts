@@ -34,7 +34,7 @@ export function cellColor(t: Terrain): Rgb {
   return mix(SHALLOW, land, t.landShare);
 }
 
-/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы, растения, животные или люди. */
+/** Что показывает глобус: карта местности, слой климата, температура воды, реки и лёд, почвы, растения, животные, люди или земля. */
 export type Layer =
   | "map"
   | "temperature"
@@ -44,7 +44,8 @@ export type Layer =
   | "soil"
   | "vegetation"
   | "animals"
-  | "people";
+  | "people"
+  | "land";
 
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
@@ -148,4 +149,20 @@ export const peopleColor = (count: number): Rgb => gradient(PEOPLE_STOPS, count)
 export function peopleLayerColor(base: Rgb, count: number): Rgb {
   if (!(count >= 1)) return base;
   return mix(base, peopleColor(count), clamp01(0.45 + count / 60000));
+}
+
+/** Цвета категорий земли: дикая природа (не используется, остаётся карта), пастбища, поля, хозяйственный лес, город. */
+const LAND_COLORS: Rgb[] = [hex(0x6fae5b), hex(0xa8d672), hex(0xe3c64a), hex(0x1f6b3a), hex(0x8a8f99)];
+
+/** Цвет категории земли по номеру (0 дикая природа, 1 пастбища, 2 поля, 3 хозяйственный лес, 4 город). */
+export const landColor = (category: number): Rgb =>
+  LAND_COLORS[Math.max(0, Math.min(LAND_COLORS.length - 1, Math.round(category)))];
+
+/**
+ * Слой «Земля»: ячейка красится по категории, которой в ней больше всего.
+ * Где больше всего дикой природы (и в море) остаётся карта.
+ */
+export function landLayerColor(base: Rgb, dominant: number): Rgb {
+  if (!(dominant >= 1)) return base;
+  return mix(base, landColor(dominant), 0.85);
 }
