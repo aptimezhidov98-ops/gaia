@@ -81,7 +81,7 @@ test("старое сохранение без океана открываетс
   assert.ok(loaded.ok);
   assert.equal(loaded.data.version, SAVE_FORMAT_VERSION);
   assert.equal(loaded.data.ocean, undefined);
-  assert.deepEqual(loaded.filled, ["ocean", "geology", "hydrology", "soils", "vegetation", "microbes", "animals", "humans"]);
+  assert.deepEqual(loaded.filled, ["ocean", "geology", "hydrology", "soils", "vegetation", "microbes", "animals", "humans", "landUse"]);
 
   const restored = restoreState(loaded.data);
   restored.ocean.currents.forEach((c) => assert.equal(restored.ocean.strengthOf(c.id), c.norm));
