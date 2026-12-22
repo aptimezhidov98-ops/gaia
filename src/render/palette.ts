@@ -49,7 +49,7 @@ export type Layer =
   | "indicators";
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
-  for (let i = 1; i < stops.length; i++) {
+  if (x >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];  for (let i = 1; i < stops.length; i++) {
     if (x <= stops[i][0]) {
       const [x0, c0] = stops[i - 1];
       const [x1, c1] = stops[i];
