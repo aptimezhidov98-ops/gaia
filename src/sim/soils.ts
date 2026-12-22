@@ -79,8 +79,12 @@ const INFO: Record<SoilKind, KindInfo> = {
   mountain: { name: "горная", ceiling: 35, permeability: 0.2 },
 };
 
-/** Ступень вниз при опустынивании. Глина и горная почва не опустыниваются. */
-const DESERT_NEXT: Partial<Record<SoilKind, SoilKind>> = { chernozem: "loam", loam: "sand" };
+/** Откуда почвы берут долю полей в ячейке (землепользование): число 0-1. */
+export interface FieldSource {
+  fieldShareOf(cellId: number): number;
+}
+
+/** Ступень вниз при опустынивании. Глина и горная почва не опустыниваются. */const DESERT_NEXT: Partial<Record<SoilKind, SoilKind>> = { chernozem: "loam", loam: "sand" };
 
 export const soilName = (kind: SoilKind): string => INFO[kind].name;
 
@@ -109,7 +113,10 @@ const FLOW_FULL = 1000;
 const COVER_PROTECTION = 0.9;
 /** Какая часть смытого оседает в соседней ячейке ниже по стоку. */
 const DEPOSIT_SHARE = 0.5;
-
+/** Потеря плодородия за год (пунктов) в ячейке, целиком занятой полями. */
+const FIELD_DRAIN = 1.5;
+/** Насколько поля ослабляют защиту покрова от смыва. */
+const FIELD_COVER_LOSS = 0.7;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 const q2 = (x: number): number => {
   const r = Math.round(x * 100) / 100;
@@ -142,7 +149,13 @@ export class Soils {
   private coverSource: CoverSource | null = null;
   /** Микробы, если подключены. Без них восстановление плодородия идёт ровно. */
   private fertilitySource: FertilitySource | null = null;
+  /** Землепользование, если подключено: поля истощают плодородие и хуже защищают от смыва. */
+  private fieldSource: FieldSource | null = null;
 
+  /** Подключает (или отключает, если null) источник доли полей. */
+  setFieldSource(source: FieldSource | null): void {
+    this.fieldSource = source;
+  }
   /**
    * Проницаемость грунта по ячейкам: её читает гидрология. Массив один и тот же всю партию,
    * при смене типа почвы он обновляется на месте. В сохранение не входит.
@@ -253,8 +266,9 @@ export class Soils {
       if (d < 0) continue; // впадина: смывать некуда
       const steep = clamp((this.terrain[i].height - this.terrain[d].height) / SLOPE_FULL, 0, 1);
       const flow = clamp(water.flowOf(i) / FLOW_FULL, 0, 1);
-      const raw = EROSION_BASE * steep * (0.2 + 0.8 * flow) * (1 - COVER_PROTECTION * this.cover[i]);
-      const lost = Math.min(st.fertility[i], raw);
+      const field = this.fieldSource ? clamp(this.fieldSource.fieldShareOf(i), 0, 1) : 0;
+      const cover = this.cover[i] * (1 - FIELD_COVER_LOSS * field);
+      const raw = EROSION_BASE * steep * (0.2 + 0.8 * flow) * (1 - COVER_PROTECTION * cover);      const lost = Math.min(st.fertility[i], raw);
       loss[i] = lost;
       if (st.type[d] >= 0) gain[d] += lost * DEPOSIT_SHARE;
     }
@@ -267,8 +281,8 @@ export class Soils {
         : 1;
       const recovery =
         RECOVERY_RATE * microFactor * Math.max(0, ceiling - st.fertility[i]) * (1 - st.pollution[i] / 100);
-      st.fertility[i] = q2(clamp(st.fertility[i] - loss[i] + recovery + gain[i], 0, ceiling));
-      // Округление до сотых не должно останавливать спад: у малых значений убавляем хотя бы сотую.
+      const drain = this.fieldSource ? FIELD_DRAIN * clamp(this.fieldSource.fieldShareOf(i), 0, 1) : 0;
+      st.fertility[i] = q2(clamp(st.fertility[i] - loss[i] - drain + recovery + gain[i], 0, ceiling));      // Округление до сотых не должно останавливать спад: у малых значений убавляем хотя бы сотую.
       const decayed = q2(clamp(st.pollution[i] * (1 - POLLUTION_DECAY), 0, 100));
       st.pollution[i] = decayed < st.pollution[i] ? decayed : q2(Math.max(0, st.pollution[i] - 0.01));
     }
