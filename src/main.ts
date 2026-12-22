@@ -7,6 +7,7 @@ import { Climate } from "./sim/climate.ts";
 import { Geology, zoneName } from "./sim/geology.ts";
 import { Humans } from "./sim/humans.ts";
 import { Hydrology } from "./sim/hydrology.ts";
+import { CATEGORY_COUNT, CATEGORY_NAMES, LandUse } from "./sim/landUse.ts";
 import { Microbes } from "./sim/microbes.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
@@ -45,8 +46,14 @@ const microbes = new Microbes(world, climate, hydrology, ocean, soils, vegetatio
 soils.setFertilitySource(microbes);
 // Животные: им нужны климат, вода, океан, растения и планктон микробов.
 const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes);
-// Люди последними: им нужны климат, вода и почвы.
+// Люди: им нужны климат, вода и почвы.
 const humans = new Humans(world, INITIAL_SEED, climate, hydrology, soils);
+// Землепользование последним: ему нужны люди и плодородие почв. Растения, животные и почвы читают его
+// и подстраиваются под него постепенно, с первых лет партии.
+const landUse = new LandUse(world, humans, soils);
+vegetation.setLandUse(landUse);
+animals.setLandUse(landUse);
+soils.setFieldSource(landUse);
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -87,6 +94,7 @@ const hud = createHud(root, {
         microbes,
         animals,
         humans,
+        landUse,
       ),
     );
   },
@@ -105,6 +113,7 @@ const hud = createHud(root, {
       microbes,
       animals,
       humans,
+      landUse,
     );
     if (result.seed !== undefined) {
       seed = result.seed;
@@ -162,6 +171,16 @@ function humansLine(cellId: number): string {
   return `люди: ${fmt(humans.populationOf(cellId))} · блок ${block}: ${fmt(humans.blockPopulationOf(block))}, тянется к: ${humans.leaningNameOf(block)}`;
 }
 
+/** Строка о земле ячейки: доли категорий, которых не меньше процента. */
+function landUseLine(cellId: number): string {
+  const parts: string[] = [];
+  for (let c = 0; c < CATEGORY_COUNT; c++) {
+    const share = Math.round(landUse.shareOf(cellId, c) * 100);
+    if (share >= 1) parts.push(`${CATEGORY_NAMES[c]} ${share}%`);
+  }
+  return `земля: ${parts.join(" · ")}`;
+}
+
 function showCell(cellId: number | null): void {
   selectedCell = cellId;
   if (cellId === null) {
@@ -201,7 +220,7 @@ function showCell(cellId: number | null): void {
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     animalsLine(cellId),
-    ...(t.landShare > 0 ? [humansLine(cellId)] : []),
+    ...(t.landShare > 0 ? [humansLine(cellId), landUseLine(cellId)] : []),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -219,15 +238,15 @@ try {
         geology.onTick(tick);
         // Вода после геологии: календарь мог поменять рельеф в этот же год.
         hydrology.onTick(tick);
-        // Растительность после воды: читает климат года, воду и почвы.
+        // Растительность после воды: читает климат года, воду, почвы и землепользование.
         vegetation.onTick(tick);
         // Микробы после растительности: читают покров этого года и загрязнение почв.
         microbes.onTick(tick);
-        // Животные после микробов: читают растения и планктон этого года.
+        // Животные после микробов: читают растения, планктон этого года и землепользование.
         animals.onTick(tick);
-        // Почвы после микробов: смыв читает сток этого года и стадию покрова, восстановление вклад микробов.
+        // Почвы после микробов: смыв читает сток этого года, стадию покрова и долю полей, восстановление вклад микробов.
         soils.onTick(tick, hydrology);
-        // Люди пока не растут и не двигаются (рост и переселение придут в следующих кусках этапа 5).
+        // Люди и земля пока не растут и не двигаются (рост, переселение и движение долей земли придут в следующих кусках этапа 5).
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
@@ -243,6 +262,7 @@ try {
     vegetation,
     animals,
     humans,
+    landUse,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
