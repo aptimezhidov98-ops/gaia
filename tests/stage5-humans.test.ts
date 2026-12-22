@@ -198,7 +198,7 @@ test("сохранение версии 10 открывается: люди и �
   old.version = 10;
   const parsed = parseSave(JSON.stringify(old));
   assert.ok(parsed.ok);
-  assert.deepEqual(parsed.filled, ["humans"]);
+  assert.deepEqual(parsed.filled, ["humans", "landUse"]);
   assert.equal(parsed.data.humans, undefined);
   const b = restoreState(parsed.data);
   assert.deepEqual(b.humans.getState(), a.humans.getState());
