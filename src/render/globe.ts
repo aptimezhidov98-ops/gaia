@@ -8,10 +8,12 @@ import type { Climate } from "../sim/climate.ts";
 import type { Humans } from "../sim/humans.ts";
 import type { Hydrology } from "../sim/hydrology.ts";
 import type { LandUse } from "../sim/landUse.ts";
+import type { Nature } from "../sim/nature.ts";
 import type { Ocean } from "../sim/ocean.ts";
 import type { Soils } from "../sim/soils.ts";
 import type { Vegetation } from "../sim/vegetation.ts";
 import { cellCorners, nearestCell, type Vec } from "./geometry.ts";
+import { indicatorColor } from "./indicatorColors.ts";
 import {
   animalLayerColor,
   cellColor,
@@ -46,9 +48,12 @@ export class Globe {
   private animals: Animals | null;
   private humans: Humans | null;
   private landUse: LandUse | null;
+  private nature: Nature | null;
   private layer: Layer = "map";
   /** Какая группа животных показана в слое «Животные» (номер в списке групп). */
   private animalGroup = 0;
+  /** Какой показатель виден в слое «Показатели». */
+  private indicator = 0;
   private container: HTMLElement;
   private onSelect: (cellId: number | null) => void;
   private onFrame: (realSeconds: number) => void;
@@ -67,6 +72,7 @@ export class Globe {
     animals?: Animals,
     humans?: Humans,
     landUse?: LandUse,
+    nature?: Nature,
   ) {
     this.container = container;
     this.world = world;
@@ -78,6 +84,7 @@ export class Globe {
     this.animals = animals ?? null;
     this.humans = humans ?? null;
     this.landUse = landUse ?? null;
+    this.nature = nature ?? null;
     this.onSelect = onSelect;
     this.onFrame = onFrame;
 
@@ -133,7 +140,7 @@ export class Globe {
     this.onSelect(cellId);
   }
 
-  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения, животные, люди или земля. */
+  /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения, животные, люди, земля или показатели. */
   setLayer(layer: Layer): void {
     this.layer = layer;
     this.recolor();
@@ -145,7 +152,13 @@ export class Globe {
     this.recolor();
   }
 
-  /** Перекрасить по новому состоянию климата, океана, воды, почв, растений, животных, людей и земли (после смены месяца или загрузки). */
+  /** Какой показатель виден в слое «Показатели»: еда, вода, ресурсы или устойчивость. */
+  setIndicator(indicator: number): void {
+    this.indicator = indicator;
+    this.recolor();
+  }
+
+  /** Перекрасить по новому состоянию мира (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
   }
@@ -182,6 +195,9 @@ export class Globe {
     }
     if (this.landUse && this.layer === "land") {
       return landLayerColor(base, this.landUse.dominantOf(id));
+    }
+    if (this.nature && this.layer === "indicators" && this.world.terrain[id].landShare > 0) {
+      return indicatorColor(base, this.nature, this.indicator, this.world.regionOfCell[id]);
     }
     return base;
   }
