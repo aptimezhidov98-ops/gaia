@@ -9,6 +9,7 @@ import { Humans } from "./sim/humans.ts";
 import { Hydrology } from "./sim/hydrology.ts";
 import { CATEGORY_COUNT, CATEGORY_NAMES, LandUse } from "./sim/landUse.ts";
 import { Microbes } from "./sim/microbes.ts";
+import { Nature } from "./sim/nature.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
@@ -48,12 +49,14 @@ soils.setFertilitySource(microbes);
 const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes);
 // Люди: им нужны климат, вода и почвы.
 const humans = new Humans(world, INITIAL_SEED, climate, hydrology, soils);
-// Землепользование последним: ему нужны люди и плодородие почв. Растения, животные и почвы читают его
+// Землепользование: ему нужны люди и плодородие почв. Растения, животные и почвы читают его
 // и подстраиваются под него постепенно, с первых лет партии.
 const landUse = new LandUse(world, humans, soils);
 vegetation.setLandUse(landUse);
 animals.setLandUse(landUse);
 soils.setFieldSource(landUse);
+// Показатели природы для людей последними: они только читают всё остальное.
+const nature = new Nature({ world, climate, water: hydrology, soils, vegetation, animals, geology, humans, landUse });
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -61,6 +64,8 @@ let globe: Globe | null = null;
 let selectedCell: number | null = null;
 /** Какая группа животных показана в слое «Животные». */
 let animalGroup = 0;
+/** Какой показатель виден в слое «Показатели». */
+let indicator = 0;
 
 const hud = createHud(root, {
   onSpeed(speed: Speed) {
@@ -76,6 +81,11 @@ const hud = createHud(root, {
     animalGroup = group;
     globe?.setAnimalGroup(group);
     hud.setAnimalGroup(group);
+  },
+  onIndicator(value: number) {
+    indicator = value;
+    globe?.setIndicator(value);
+    hud.setIndicator(value);
   },
   onSave() {
     hud.setMessage(
@@ -95,6 +105,7 @@ const hud = createHud(root, {
         animals,
         humans,
         landUse,
+        nature,
       ),
     );
   },
@@ -114,6 +125,7 @@ const hud = createHud(root, {
       animals,
       humans,
       landUse,
+      nature,
     );
     if (result.seed !== undefined) {
       seed = result.seed;
@@ -181,6 +193,19 @@ function landUseLine(cellId: number): string {
   return `земля: ${parts.join(" · ")}`;
 }
 
+/** Строки о показателях региона: еда и вода (если есть люди), ресурсы и устойчивость. */
+function natureLines(region: number): string[] {
+  const percent = (x: number): string => `${Math.round(x * 100)}%`;
+  const needs =
+    humans.regionPopulationOf(region) > 0
+      ? `регион: еды в запасе на ${Math.floor(nature.stockMonthsOf(region))} мес., за год собрано ${percent(nature.foodRateOf(region))} нужного · воды ${percent(nature.waterRateOf(region))} нужного`
+      : "регион: людей нет";
+  return [
+    needs,
+    `регион: лес ${Math.round(nature.woodOf(region))} из 100 · недра ${fmt(nature.oreOf(region))} · устойчивость ${Math.round(nature.stabilityOf(region))}%`,
+  ];
+}
+
 function showCell(cellId: number | null): void {
   selectedCell = cellId;
   if (cellId === null) {
@@ -220,7 +245,7 @@ function showCell(cellId: number | null): void {
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     animalsLine(cellId),
-    ...(t.landShare > 0 ? [humansLine(cellId), landUseLine(cellId)] : []),
+    ...(t.landShare > 0 ? [humansLine(cellId), landUseLine(cellId), ...natureLines(region)] : []),
     `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
@@ -246,6 +271,8 @@ try {
         animals.onTick(tick);
         // Почвы после микробов: смыв читает сток этого года, стадию покрова и долю полей, восстановление вклад микробов.
         soils.onTick(tick, hydrology);
+        // Показатели природы после всех: собирают урожай и считают воду этого месяца.
+        nature.onTick(tick);
         // Люди и земля пока не растут и не двигаются (рост, переселение и движение долей земли придут в следующих кусках этапа 5).
         if (tick.kind === "month") climateChanged = true;
       }
@@ -263,6 +290,7 @@ try {
     animals,
     humans,
     landUse,
+    nature,
   );
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
@@ -271,4 +299,6 @@ hud.setSpeed("pause");
 hud.setLayer("map");
 hud.setAnimalGroup(animalGroup);
 globe?.setAnimalGroup(animalGroup);
+hud.setIndicator(indicator);
+globe?.setIndicator(indicator);
 showDate();
