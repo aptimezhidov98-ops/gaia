@@ -37,7 +37,17 @@ import type { Hydrology } from "./hydrology.ts";
 import type { Ocean } from "./ocean.ts";
 import { SOIL_KINDS, type CoverSource, type Soils } from "./soils.ts";
 import { SOIL_WEIGHTS, SPECIES, SPECIES_COUNT, type Form, type Species } from "./vegetationData.ts";
+import type { LandUseReader } from "./landUse.ts";
 
+/** Какую долю места каждая категория земли оставляет виду этой формы (дикая природа, пастбища, поля, хозяйственный лес, город). Числа временные. */
+const HABITAT_WEIGHTS: Record<Form, readonly number[]> = {
+  tree: [1, 0, 0, 0.6, 0],
+  grass: [1, 0.6, 0, 0, 0],
+  shrub: [1, 0, 0, 0, 0],
+  moss: [1, 0, 0, 0, 0],
+  succulent: [1, 0, 0, 0, 0],
+  aquatic: [1, 0, 0, 0, 0],
+};
 export interface VegetationInput {
   cells: Cell[];
   /** Карта: растения читают высоту и долю суши, ничего в ней не меняют. */
@@ -152,7 +162,13 @@ export class Vegetation implements CoverSource {
   /** Береговая ячейка: и суша, и вода. */
   private readonly isCoastal: boolean[];
   private st: VegetationState;
+  /** Землепользование, если подключено. */
+  private landUse: LandUseReader | null = null;
 
+  /** Подключает (или отключает, если null) землепользование. */
+  setLandUse(source: LandUseReader | null): void {
+    this.landUse = source;
+  }
   /**
    * Без saved: новый мир, стадии и виды по условиям, затем прогон нескольких десятков лет.
    * С saved: продолжение сохранённой партии. Строится после климата, воды, океана и почв.
@@ -406,8 +422,8 @@ export class Vegetation implements CoverSource {
     const fill = Math.min(1, sumW / W_FULL);
     for (let j = 0; j < SPECIES_COUNT; j++) {
       if (SPECIES[j].habitat === "marine") continue;
-      out[j] = sumW > 0 ? ((CAPACITY[stage] * w[j]) / sumW) * fill : 0;
-    }
+      const room = this.landUse ? this.landUse.habitatOf(cellId, HABITAT_WEIGHTS[SPECIES[j].form]) : 1;
+      out[j] = sumW > 0 ? ((CAPACITY[stage] * w[j]) / sumW) * fill * room : 0;    }
   }
 
   /** Целевая численность морских видов в ячейке с водой: от температуры воды и глубины. */
