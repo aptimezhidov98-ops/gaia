@@ -45,8 +45,8 @@ export type Layer =
   | "vegetation"
   | "animals"
   | "people"
-  | "land";
-
+  | "land"
+  | "indicators";
 function gradient(stops: [number, Rgb][], x: number): Rgb {
   if (!(x > stops[0][0])) return stops[0][1];
   for (let i = 1; i < stops.length; i++) {
