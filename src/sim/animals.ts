@@ -45,7 +45,10 @@ import type { Ocean } from "./ocean.ts";
 import type { Vegetation } from "./vegetation.ts";
 import { BIRD, FISH, GROUPS, GROUP_COUNT, INSECT, LARGE, MAX_ADAPT, PREDATOR, SMALL } from "./animalsData.ts";
 import { SPECIES, type Form } from "./vegetationData.ts";
+import type { LandUseReader } from "./landUse.ts";
 
+/** Какую долю места каждая категория земли оставляет наземным животным (дикая природа, пастбища, поля, хозяйственный лес, город). Числа временные. */
+const ANIMAL_HABITAT: readonly number[] = [1, 0.6, 0, 0.6, 0];
 export interface AnimalsInput {
   cells: Cell[];
   /** Карта: животные читают высоту и долю суши, ничего в ней не меняют. */
@@ -170,7 +173,13 @@ export class Animals {
   private readonly mossIdx: number[];
   private readonly treeIdx: number[];
   private st: Inner;
+  /** Землепользование, если подключено. */
+  private landUse: LandUseReader | null = null;
 
+  /** Подключает (или отключает, если null) землепользование. */
+  setLandUse(source: LandUseReader | null): void {
+    this.landUse = source;
+  }
   /**
    * Без saved: новый мир, численности по условиям, затем прогон нескольких десятков лет.
    * С saved: продолжение сохранённой партии.
@@ -391,7 +400,12 @@ export class Animals {
 
       const prey = large + PREY_SMALL_W * small + PREY_BIRD_W * bird + PREY_FISH_W * fish;
       out[PREDATOR] = prey < PREY_MIN ? 0 : clamp(PREY_EFFICIENCY * prey, 0, 100) * warmth(PREDATOR);
-    }
+
+      // Землепользование: поля и город вытесняют наземные группы пропорционально своей доле.
+      if (this.landUse) {
+        const room = this.landUse.habitatOf(i, ANIMAL_HABITAT);
+        for (const g of [LARGE, SMALL, PREDATOR, BIRD, INSECT]) out[g] *= room;
+      }    }
 
     // Рыбы: в морской воде идут за планктоном, в реках и озёрах живёт пресноводная рыба.
     const fishOpt = GROUPS[FISH].tOpt + shift[base + FISH];
