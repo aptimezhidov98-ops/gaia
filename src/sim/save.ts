@@ -14,13 +14,14 @@ import { Humans, validateHumansState, type HumansState } from "./humans.ts";
 import { Hydrology, validateHydrologyState, type HydrologyState } from "./hydrology.ts";
 import { LandUse, validateLandUseState, type LandUseState } from "./landUse.ts";
 import { Microbes, validateMicrobesState, type MicrobesState } from "./microbes.ts";
+import { Nature, validateNatureState, type NatureState } from "./nature.ts";
 import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
 import { Soils, validateSoilsState, type SoilsState } from "./soils.ts";
 import { Vegetation, validateVegetationState, type VegetationState } from "./vegetation.ts";
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 12;
+export const SAVE_FORMAT_VERSION = 13;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -52,6 +53,8 @@ export interface SaveData {
   humans?: HumansState;
   /** Землепользование. Нет в сохранениях версий 1-11: тогда доли считаются заново из людей и плодородия почв. */
   landUse?: LandUseState;
+  /** Показатели природы (запас еды и средние). Нет в сохранениях версий 1-12: тогда считаются заново из природы и людей. */
+  nature?: NatureState;
 }
 
 export type LoadResult =
@@ -89,6 +92,7 @@ export function captureState(
   animals?: Animals,
   humans?: Humans,
   landUse?: LandUse,
+  nature?: Nature,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -106,6 +110,7 @@ export function captureState(
     ...(animals ? { animals: animals.getState() } : {}),
     ...(humans ? { humans: humans.getState() } : {}),
     ...(landUse ? { landUse: landUse.getState() } : {}),
+    ...(nature ? { nature: nature.getState() } : {}),
   };
 }
 
@@ -124,6 +129,7 @@ export function restoreState(data: SaveData): {
   animals: Animals;
   humans: Humans;
   landUse: LandUse;
+  nature: Nature;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
@@ -148,10 +154,15 @@ export function restoreState(data: SaveData): {
   const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes, data.animals);
   // Люди: им нужны климат, вода и почвы. Склонности блоков в старом сохранении строятся по seed партии.
   const humans = new Humans(world, data.seed, climate, hydrology, soils, data.humans);
-  // Землепользование последним: ему нужны люди и плодородие почв. Связи с растениями, животными и почвами
+  // Землепользование после людей: ему нужны люди и плодородие почв. Связи с растениями, животными и почвами
   // (setLandUse, setFieldSource) подключает main.ts.
   const landUse = new LandUse(world, humans, soils, data.landUse);
-  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals, humans, landUse };
+  // Показатели природы последними: они читают всё остальное.
+  const nature = new Nature(
+    { world, climate, water: hydrology, soils, vegetation, animals, geology, humans, landUse },
+    data.nature,
+  );
+  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals, humans, landUse, nature };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -331,6 +342,14 @@ export function parseSave(text: string): LoadResult {
     landUse = checked;
   }
 
+  // показатели природы: в старых сохранениях их нет, они выводятся из природы и людей, предупреждать не о чем
+  let nature: NatureState | undefined;
+  if (raw.nature !== undefined) {
+    const checked = validateNatureState(raw.nature, settings.regionCount);
+    if (!checked) return invalid("В сохранении неверные показатели природы.");
+    nature = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -349,6 +368,7 @@ export function parseSave(text: string): LoadResult {
       ...(animals ? { animals } : {}),
       ...(humans ? { humans } : {}),
       ...(landUse ? { landUse } : {}),
+      ...(nature ? { nature } : {}),
     },
     filled,
   };
