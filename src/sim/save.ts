@@ -12,6 +12,7 @@ import { Climate, validateClimateState, type ClimateState } from "./climate.ts";
 import { Geology, validateGeologyState, type GeologyState } from "./geology.ts";
 import { Humans, validateHumansState, type HumansState } from "./humans.ts";
 import { Hydrology, validateHydrologyState, type HydrologyState } from "./hydrology.ts";
+import { LandUse, validateLandUseState, type LandUseState } from "./landUse.ts";
 import { Microbes, validateMicrobesState, type MicrobesState } from "./microbes.ts";
 import { Ocean, validateOceanState, type OceanState } from "./ocean.ts";
 import { Soils, validateSoilsState, type SoilsState } from "./soils.ts";
@@ -19,7 +20,7 @@ import { Vegetation, validateVegetationState, type VegetationState } from "./veg
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 11;
+export const SAVE_FORMAT_VERSION = 12;
 /** Самая старая версия, которую ещё можно обновить. Старее: игра предупреждает и не открывает. */
 export const MIN_SUPPORTED_VERSION = 1;
 
@@ -49,6 +50,8 @@ export interface SaveData {
   animals?: AnimalsState;
   /** Люди и блоки человечества. Нет в сохранениях версий 1-10: тогда строятся заново (люди по условиям, склонности по карте и seed). */
   humans?: HumansState;
+  /** Землепользование. Нет в сохранениях версий 1-11: тогда доли считаются заново из людей и плодородия почв. */
+  landUse?: LandUseState;
 }
 
 export type LoadResult =
@@ -85,6 +88,7 @@ export function captureState(
   microbes?: Microbes,
   animals?: Animals,
   humans?: Humans,
+  landUse?: LandUse,
 ): SaveData {
   return {
     version: SAVE_FORMAT_VERSION,
@@ -101,6 +105,7 @@ export function captureState(
     ...(microbes ? { microbes: microbes.getState() } : {}),
     ...(animals ? { animals: animals.getState() } : {}),
     ...(humans ? { humans: humans.getState() } : {}),
+    ...(landUse ? { landUse: landUse.getState() } : {}),
   };
 }
 
@@ -118,6 +123,7 @@ export function restoreState(data: SaveData): {
   microbes: Microbes;
   animals: Animals;
   humans: Humans;
+  landUse: LandUse;
 } {
   const clock = new GameClock();
   clock.setState(data.clock);
@@ -140,9 +146,12 @@ export function restoreState(data: SaveData): {
   soils.setFertilitySource(microbes);
   // Животные: им нужны климат, вода, океан, растения и планктон микробов.
   const animals = new Animals(world, climate, hydrology, ocean, vegetation, microbes, data.animals);
-  // Люди последними: им нужны климат, вода и почвы. Склонности блоков в старом сохранении строятся по seed партии.
+  // Люди: им нужны климат, вода и почвы. Склонности блоков в старом сохранении строятся по seed партии.
   const humans = new Humans(world, data.seed, climate, hydrology, soils, data.humans);
-  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals, humans };
+  // Землепользование последним: ему нужны люди и плодородие почв. Связи с растениями, животными и почвами
+  // (setLandUse, setFieldSource) подключает main.ts.
+  const landUse = new LandUse(world, humans, soils, data.landUse);
+  return { world, clock, rng, climate, ocean, geology, soils, hydrology, vegetation, microbes, animals, humans, landUse };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -312,6 +321,16 @@ export function parseSave(text: string): LoadResult {
     humans = checked;
   }
 
+  // землепользование
+  let landUse: LandUseState | undefined;
+  if (raw.landUse === undefined) {
+    if (raw.version < 12) filled.push("landUse");
+  } else {
+    const checked = validateLandUseState(raw.landUse, cellCount(settings.frequency));
+    if (!checked) return invalid("В сохранении неверное состояние землепользования.");
+    landUse = checked;
+  }
+
   return {
     ok: true,
     data: {
@@ -329,6 +348,7 @@ export function parseSave(text: string): LoadResult {
       ...(microbes ? { microbes } : {}),
       ...(animals ? { animals } : {}),
       ...(humans ? { humans } : {}),
+      ...(landUse ? { landUse } : {}),
     },
     filled,
   };
