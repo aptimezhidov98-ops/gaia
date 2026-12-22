@@ -256,7 +256,7 @@ test("старое сохранение открывается: животные
   old.version = 8;
   const parsed = parseSave(JSON.stringify(old));
   assert.ok(parsed.ok);
-  assert.deepEqual(parsed.filled, ["animals", "humans"]);
+  assert.deepEqual(parsed.filled, ["animals", "humans", "landUse"]);
   assert.equal(parsed.data.animals, undefined);
   const b = restoreState(parsed.data);
   const land = b.world.cells.map((c) => c.id).filter((i) => b.world.terrain[i].landShare > 0);
