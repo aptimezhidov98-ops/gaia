@@ -132,7 +132,9 @@ test("почвы сохраняются, и после загрузки мир �
   const restored = restoreState(loaded.data);
   assert.deepEqual(restored.soils.getState(), g.soils.getState());
   assert.equal(restored.hydrology.permeability, restored.soils.permeability);
-
+  // В этой проверке растений и микробов нет, отключаем их и у загруженного мира.
+  restored.soils.setCoverSource(null);
+  restored.soils.setFertilitySource(null);
   months(g, 12 * 20);
   months(
     {
