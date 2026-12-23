@@ -13,7 +13,7 @@ import { Nature } from "./sim/nature.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
-import { Vegetation } from "./sim/vegetation.ts";
+import { societyTick } from "./sim/society.ts";import { Vegetation } from "./sim/vegetation.ts";
 import { Globe } from "./render/globe.ts";
 import type { Layer } from "./render/palette.ts";
 import { createHud } from "./ui/hud.ts";
@@ -273,8 +273,8 @@ try {
         soils.onTick(tick, hydrology);
         // Показатели природы после всех: собирают урожай и считают воду этого месяца.
         nature.onTick(tick);
-        // Люди и земля пока не растут и не двигаются (рост, переселение и движение долей земли придут в следующих кусках этапа 5).
-        if (tick.kind === "month") climateChanged = true;
+        // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
+        societyTick(tick, { world, humans, nature, landUse, soils });        if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
         globe?.refresh();
