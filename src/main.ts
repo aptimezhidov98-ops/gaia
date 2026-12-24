@@ -276,8 +276,9 @@ try {
         nature.onTick(tick);
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
 societyTick(tick, { world, humans, nature, landUse, soils });
-        updateCities(tick, humans);      }
-      if (climateChanged) {
+        updateCities(tick, humans);
+        if (tick.kind === "month") climateChanged = true;
+      }      if (climateChanged) {
         globe?.refresh();
         showCell(selectedCell);
       }
