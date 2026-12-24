@@ -20,8 +20,8 @@
 // Случайность только через Rng, отдельным генератором от seed: общий генератор партии не трогается.
 // Все хранимые числа округляются, чтобы сохранение и загрузка не меняли ход мира.
 
-import type { Climate } from "./climate.ts";
-import { MONTHS_PER_YEAR } from "./clock.ts";
+import { copyCities, validateCities, type CityState } from "./cities.ts";
+import type { Climate } from "./climate.ts";import { MONTHS_PER_YEAR } from "./clock.ts";
 import type { Hydrology } from "./hydrology.ts";
 import { Rng } from "./random.ts";
 import type { Soils } from "./soils.ts";
@@ -54,6 +54,9 @@ export interface HumansState {
   raw: number[];
   /** Средства каждого блока (пока ноль). */
   funds: number[];
+  /** Города (появляются после первого подсчёта). */
+  cities?: CityState;
+}  funds: number[];
 }
 
 // ---------- временные значения (уточняются на прототипе) ----------
@@ -213,7 +216,7 @@ export class Humans {
       inclination: s.inclination.slice(),
       raw: s.raw.slice(),
       funds: s.funds.slice(),
-    };
+      ...(s.cities ? { cities: copyCities(s.cities) } : {}),    };
   }
 
   /** Сколько людей живёт в ячейке в начале партии. */
@@ -321,10 +324,13 @@ export function validateHumansState(raw: unknown, cellCount: number, blockCount:
   if (!isNumArray(r.inclination, blockCount * DIRECTION_COUNT, 1, false)) return null;
   if (!isNumArray(r.raw, blockCount, STOCK_LIMIT, false)) return null;
   if (!isNumArray(r.funds, blockCount, STOCK_LIMIT, false)) return null;
+    const cities = r.cities === undefined ? undefined : validateCities(r.cities, cellCount);
+  if (cities === null) return null;
   return {
     population: r.population.slice(),
     inclination: r.inclination.slice(),
     raw: r.raw.slice(),
     funds: r.funds.slice(),
+    ...(cities ? { cities } : {}),
   };
 }
