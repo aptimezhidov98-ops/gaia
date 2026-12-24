@@ -56,7 +56,6 @@ export interface HumansState {
   funds: number[];
   /** Города (появляются после первого подсчёта). */
   cities?: CityState;
-}  funds: number[];
 }
 
 // ---------- временные значения (уточняются на прототипе) ----------
