@@ -181,7 +181,7 @@ const fmt = (n: number): string => Math.round(n).toLocaleString("ru-RU");
 /** Строка о людях ячейки и о блоке, которому она принадлежит: сколько людей и к чему тянется блок. */
 function humansLine(cellId: number): string {
   const block = world.regions[world.regionOfCell[cellId]].block;
-  return `люди: ${fmt(humans.populationOf(cellId))} · блок ${block}: ${fmt(humans.blockPopulationOf(block))}, тянется к: ${humans.leaningNameOf(block)}`;
+  return `люди: ${fmt(humans.populationOf(cellId))}${cityLabel(humans, cellId)} · блок ${block}: ${fmt(humans.blockPopulationOf(block))}, тянется к: ${humans.leaningNameOf(block)}`;
 }
 
 /** Строка о земле ячейки: доли категорий, которых не меньше процента. */
