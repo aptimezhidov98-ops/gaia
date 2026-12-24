@@ -15,7 +15,8 @@ import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
 import { societyTick } from "./sim/society.ts";import { Vegetation } from "./sim/vegetation.ts";
 import { Globe } from "./render/globe.ts";
-import type { Layer } from "./render/palette.ts";
+import { CityDots } from "./render/cityDots.ts";
+import { cityLabel, updateCities } from "./sim/cities.ts";import type { Layer } from "./render/palette.ts";
 import { createHud } from "./ui/hud.ts";
 import { createBrowserStorage } from "./ui/browserStorage.ts";
 import { doLoad, doSave } from "./ui/saveLoad.ts";
@@ -274,8 +275,8 @@ try {
         // Показатели природы после всех: собирают урожай и считают воду этого месяца.
         nature.onTick(tick);
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
-        societyTick(tick, { world, humans, nature, landUse, soils });        if (tick.kind === "month") climateChanged = true;
-      }
+societyTick(tick, { world, humans, nature, landUse, soils });
+        updateCities(tick, humans);      }
       if (climateChanged) {
         globe?.refresh();
         showCell(selectedCell);
