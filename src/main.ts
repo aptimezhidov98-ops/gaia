@@ -293,8 +293,8 @@ societyTick(tick, { world, humans, nature, landUse, soils });
     landUse,
     nature,
   );
-} catch {
-  root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
+  globe.addOverlay(new CityDots(world, humans));
+} catch {  root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
 }
 hud.setSpeed("pause");
 hud.setLayer("map");
