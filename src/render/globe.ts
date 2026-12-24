@@ -158,9 +158,18 @@ export class Globe {
     this.recolor();
   }
 
+  private overlays: { update(): void }[] = [];
+
+  /** Добавить поверх глобуса значки (города): они обновляются вместе с глобусом. */
+  addOverlay(overlay: { group: THREE.Object3D; update(): void }): void {
+    this.overlays.push(overlay);
+    this.scene.add(overlay.group);
+  }
+
   /** Перекрасить по новому состоянию мира (после смены месяца или загрузки). */
   refresh(): void {
     this.recolor();
+    for (const o of this.overlays) o.update();
   }
 
   private baseColor(id: number): Rgb {
