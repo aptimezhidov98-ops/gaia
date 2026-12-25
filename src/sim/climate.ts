@@ -83,6 +83,7 @@ const q = (x: number): number => {
   return r === 0 ? 0 : r;
 };
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+const q4 = (x: number): number => Math.round(x * 10000) / 10000;
 
 /** Номер месяца (0-11) по игровому времени. */
 export function monthOfHours(hours: number): number {
@@ -276,8 +277,7 @@ export class Climate {
 
   /** Меняет парниковые газы (выбросы человечества, пожары, вулканы, рычаг игрока). */
   addGreenhouse(amount: number): void {
-    this.st.greenhouse = q(clamp(this.st.greenhouse + amount, GREENHOUSE_RANGE[0], GREENHOUSE_RANGE[1]));
-  }
+    this.st.greenhouse = q4(clamp(this.st.greenhouse + amount, GREENHOUSE_RANGE[0], GREENHOUSE_RANGE[1]));  }
 
   setSolar(value: number): void {
     this.st.solar = q(clamp(value, SOLAR_RANGE[0], SOLAR_RANGE[1]));
@@ -346,11 +346,11 @@ export class Climate {
         }
       }
     }
-    this.st.greenhouseNorm = q(
+    this.st.greenhouseNorm = q4(
       this.st.greenhouseNorm + (this.st.greenhouse - this.st.greenhouseNorm) * CLIMATE_INERTIA,
     );
     this.st.solarNorm = q(this.st.solarNorm + (this.st.solar - this.st.solarNorm) * CLIMATE_INERTIA);
-    this.st.greenhouse = q(
+    this.st.greenhouse = q4(
       clamp(this.st.greenhouse * (1 - GREENHOUSE_DECAY_PER_YEAR), GREENHOUSE_RANGE[0], GREENHOUSE_RANGE[1]),
     );
     this.deriveCurrent();
