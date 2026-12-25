@@ -1,5 +1,6 @@
 // Точка входа веб-версии: собирает мир, часы, климат, глобус и панель.
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
+import { economyTick } from "./sim/economy.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Animals } from "./sim/animals.ts";
 import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
@@ -246,8 +247,7 @@ function showCell(cellId: number | null): void {
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     animalsLine(cellId),
-    ...(t.landShare > 0 ? [humansLine(cellId), landUseLine(cellId), ...natureLines(region)] : []),
-    `соседей: ${world.cells[cellId].neighbors.length}`,
+    ...(t.landShare > 0 ? [humansLine(cellId), landUseLine(cellId), ...natureLines(region), `запасы блока: сырьё ${fmt(humans.rawOf(world.regions[region].block))} · средства ${fmt(humans.fundsOf(world.regions[region].block))}`] : []),    `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
 
@@ -277,6 +277,7 @@ try {
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
 societyTick(tick, { world, humans, nature, landUse, soils });
         updateCities(tick, humans);
+        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation });
         if (tick.kind === "month") climateChanged = true;
       }      if (climateChanged) {
         globe?.refresh();
