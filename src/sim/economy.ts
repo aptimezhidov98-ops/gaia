@@ -23,7 +23,7 @@ import { FORESTRY, WILD, type LandUse } from "./landUse.ts";
 import type { Soils } from "./soils.ts";
 import type { Vegetation } from "./vegetation.ts";
 import type { World } from "./world.ts";
-
+import { restorationShare } from "./threats.ts";
 export interface EconomySources {
   world: Pick<World, "terrain" | "regions" | "regionOfCell" | "blocks">;
   humans: Pick<Humans, "populationOf" | "getState" | "restore">;
@@ -114,8 +114,7 @@ export function monthExchange(src: EconomySources): void {
 
   // Средства блока и очистка: сначала самая грязная земля, пока хватает доли на восстановление.
   for (let b = 0; b < world.blocks.length; b++) {
-    let budget = income[b] * SHARES.restoration;
-    let spent = 0;
+    let budget = income[b] * restorationShare(state.threats, b);    let spent = 0;
     dirty[b].sort((x, y) => soils.pollutionOf(y) - soils.pollutionOf(x) || x - y);
     for (const i of dirty[b]) {
       const cost = CLEAN_STEP * CLEAN_COST;
