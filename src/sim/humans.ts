@@ -21,6 +21,7 @@
 // Все хранимые числа округляются, чтобы сохранение и загрузка не меняли ход мира.
 
 import { copyCities, validateCities, type CityState } from "./cities.ts";
+import { copyThreats, newThreats, validateThreats, type ThreatState } from "./threats.ts";
 import type { Climate } from "./climate.ts";import { MONTHS_PER_YEAR } from "./clock.ts";
 import type { Hydrology } from "./hydrology.ts";
 import { Rng } from "./random.ts";
@@ -56,7 +57,7 @@ export interface HumansState {
   funds: number[];
   /** Города (появляются после первого подсчёта). */
   cities?: CityState;
-}
+  threats?: ThreatState;}
 
 // ---------- временные значения (уточняются на прототипе) ----------
 
@@ -190,6 +191,10 @@ export class Humans {
     return this.st.funds[block];
   }
 
+  /** Знание блоков об угрозах (меняется на месте). */
+  threatState(): ThreatState {
+    return (this.st.threats ??= newThreats(this.blockCount));
+  }
   /** Копия состояния для сохранения. */
   getState(): HumansState {
     return this.copyState(this.st);
@@ -215,8 +220,9 @@ export class Humans {
       inclination: s.inclination.slice(),
       raw: s.raw.slice(),
       funds: s.funds.slice(),
-      ...(s.cities ? { cities: copyCities(s.cities) } : {}),    };
-  }
+      ...(s.cities ? { cities: copyCities(s.cities) } : {}),
+      ...(s.threats ? { threats: copyThreats(s.threats) } : {}),
+    };  }
 
   /** Сколько людей живёт в ячейке в начале партии. */
   private populationTarget(i: number, rec: ClimateRecord): number {
@@ -325,11 +331,12 @@ export function validateHumansState(raw: unknown, cellCount: number, blockCount:
   if (!isNumArray(r.funds, blockCount, STOCK_LIMIT, false)) return null;
     const cities = r.cities === undefined ? undefined : validateCities(r.cities, cellCount);
   if (cities === null) return null;
-  return {
+  const threats = r.threats === undefined ? undefined : validateThreats(r.threats, blockCount);
+  if (threats === null) return null;  return {
     population: r.population.slice(),
     inclination: r.inclination.slice(),
     raw: r.raw.slice(),
     funds: r.funds.slice(),
     ...(cities ? { cities } : {}),
-  };
+    ...(threats ? { threats } : {}),  };
 }
