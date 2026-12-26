@@ -18,8 +18,7 @@ import { societyTick } from "./sim/society.ts";import { Vegetation } from "./sim
 import { Globe } from "./render/globe.ts";
 import { CityDots } from "./render/cityDots.ts";
 import { cityLabel, updateCities } from "./sim/cities.ts";import type { Layer } from "./render/palette.ts";
-import { threatsTick } from "./sim/threats.ts";
-import { createHud } from "./ui/hud.ts";
+import { outlookTick } from "./sim/outlook.ts";import { createHud } from "./ui/hud.ts";
 import { createBrowserStorage } from "./ui/browserStorage.ts";
 import { doLoad, doSave } from "./ui/saveLoad.ts";
 
@@ -278,8 +277,7 @@ try {
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
         societyTick(tick, { world, humans, nature, landUse, soils });
         updateCities(tick, humans);
-        threatsTick(tick, humans.threatState());
-        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation });
+        outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState());        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation });
         if (tick.kind === "month") climateChanged = true;
       }      if (climateChanged) {
         globe?.refresh();
