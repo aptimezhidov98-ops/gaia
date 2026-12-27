@@ -18,6 +18,7 @@ import { societyTick } from "./sim/society.ts";import { Vegetation } from "./sim
 import { Globe } from "./render/globe.ts";
 import { CityDots } from "./render/cityDots.ts";
 import { cityLabel, updateCities } from "./sim/cities.ts";import type { Layer } from "./render/palette.ts";
+import { developmentOf, researchLine, researchTick } from "./sim/research.ts";
 import { outlookTick } from "./sim/outlook.ts";import { createHud } from "./ui/hud.ts";
 import { createBrowserStorage } from "./ui/browserStorage.ts";
 import { doLoad, doSave } from "./ui/saveLoad.ts";
@@ -247,7 +248,7 @@ function showCell(cellId: number | null): void {
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     animalsLine(cellId),
-    ...(t.landShare > 0 ? [humansLine(cellId), landUseLine(cellId), ...natureLines(region), `запасы блока: сырьё ${fmt(humans.rawOf(world.regions[region].block))} · средства ${fmt(humans.fundsOf(world.regions[region].block))}`] : []),    `соседей: ${world.cells[cellId].neighbors.length}`,
+    ...(t.landShare > 0 ? [humansLine(cellId), researchLine(humans.threatState(), world.regions[region].block), landUseLine(cellId), ...natureLines(region), `запасы блока: сырьё ${fmt(humans.rawOf(world.regions[region].block))} · средства ${fmt(humans.fundsOf(world.regions[region].block))}`] : []),    `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
 
@@ -277,8 +278,9 @@ try {
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
         societyTick(tick, { world, humans, nature, landUse, soils });
         updateCities(tick, humans);
-        outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState());        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation });
-        if (tick.kind === "month") climateChanged = true;
+        outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState(), developmentOf(humans.threatState(), world.blocks.length));
+        researchTick(tick, { world, humans, water: hydrology, soils, geology, vegetation });
+        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation });        if (tick.kind === "month") climateChanged = true;
       }      if (climateChanged) {
         globe?.refresh();
         showCell(selectedCell);
