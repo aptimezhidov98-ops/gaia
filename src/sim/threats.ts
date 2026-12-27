@@ -1,10 +1,11 @@
-// Знание блоков об угрозах и их тревоги («Человечество», п. 6-7). Этап 6, куски 1 и 2.
+// Знание блоков об угрозах и их тревоги («Человечество», п. 6-7). Этап 6, куски 1-3.
 // На каждый блок и тип угрозы:
 //   - знание 0-1 (1 значит, что причина понята): растёт от пережитых бед, со временем забывается;
 //   - груз недавних бед: чем свежее и сильнее беды, тем он больше, за тихие годы тает.
-// Здесь же лежат доли средств блока и привычная норма регионов (считает outlook.ts).
+// Здесь же лежат доли средств блока, привычная норма регионов (outlook.ts) и исследования (research.ts).
 
 import type { Tick } from "./clock.ts";
+import { copyResearch, validateResearch, type ResearchState } from "./researchState.ts";
 
 /** Все типы каталога катастроф, затем медленные изменения. Новые добавляются только в конец своей группы с обновлением чтения сохранений. */
 export const THREAT_NAMES = [
@@ -58,6 +59,8 @@ export interface ThreatState {
   shares: number[];
   /** Привычная норма: по HABIT_COUNT чисел на регион; пусто до первого года. */
   habit: number[];
+  /** Исследования блоков (появляются в первый год). */
+  research?: ResearchState;
 }
 
 const q4 = (x: number): number => Math.round(x * 10000) / 10000;
@@ -77,6 +80,7 @@ export function copyThreats(s: ThreatState): ThreatState {
   return {
     known: s.known.slice(), peak: s.peak.slice(), quiet: s.quiet.slice(),
     load: s.load.slice(), shares: s.shares.slice(), habit: s.habit.slice(),
+    ...(s.research ? { research: copyResearch(s.research) } : {}),
   };
 }
 
@@ -112,7 +116,7 @@ function grow(s: ThreatState, i: number, gain: number, weight: number): void {
   s.load[i] = q4(Math.min(LOAD_LIMIT, s.load[i] + weight));
 }
 
-/** Блок пережил событие. На этапе 7 вызывается событиями, пока вручную из проверок. */
+/** Блок пережил событие (только знание; события вызывают noteDisaster из research.ts). */
 export function noteEvent(s: ThreatState, block: number, threat: number, strength: number): void {
   if (threat >= SLOW_FIRST) return;
   const w = strengthWeight(strength);
@@ -153,5 +157,7 @@ export function validateThreats(raw: unknown, blockCount: number): ThreatState |
   const habit = r.habit === undefined ? fresh.habit : r.habit;
   if (!ok(load, size, LOAD_LIMIT) || !ok(shares, blockCount * SHARE_COUNT, DEFENCE_MAX)) return null;
   if (!list(habit, -1e9, 1e9) || habit.length % HABIT_COUNT !== 0) return null;
-  return copyThreats({ known: r.known, peak: r.peak, quiet: r.quiet, load, shares, habit });
+  const research = r.research === undefined ? undefined : validateResearch(r.research, blockCount);
+  if (research === null) return null;
+  return copyThreats({ known: r.known, peak: r.peak, quiet: r.quiet, load, shares, habit, ...(research ? { research } : {}) });
 }
