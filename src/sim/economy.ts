@@ -9,7 +9,7 @@
 // Раз в год:
 //   - добывают из недр и берут древесину из хозяйственного леса: это сырьё блока;
 //   - дают «выбросы», которые растят парниковые газы.
-// Технологий ещё нет, поэтому всё это понемногу, как в древности.
+// Технологии блока (этап 6) меняют доход, добычу, загрязнение и выбросы.
 // Землепользование природа уже читает сама (landUse), здесь его передавать не нужно.
 //
 // Своего состояния нет: средства и сырьё лежат у людей, вода, почвы и недра у природы.
@@ -24,6 +24,8 @@ import type { Soils } from "./soils.ts";
 import type { Vegetation } from "./vegetation.ts";
 import type { World } from "./world.ts";
 import { restorationShare } from "./threats.ts";
+import { NO_EFFECTS, type EffectsOf } from "./effects.ts";
+
 export interface EconomySources {
   world: Pick<World, "terrain" | "regions" | "regionOfCell" | "blocks">;
   humans: Pick<Humans, "populationOf" | "getState" | "restore">;
@@ -33,11 +35,12 @@ export interface EconomySources {
   geology: Pick<Geology, "mine" | "reserveOf">;
   climate: Pick<Climate, "addGreenhouse">;
   vegetation: Pick<Vegetation, "stageOf">;
+  effects?: EffectsOf;
 }
 
 // ---------- временные значения (уточняются на прототипе) ----------
 
-/** Средства от одного человека в месяц (развитость пока у всех 1, вырастет с технологиями). */
+/** Средства от одного человека в месяц (без технологий). */
 export const INCOME_PER_PERSON = 0.001;
 /** Доли средств (на этапе 6 начнут двигаться от оценки угроз). Пока тратится только восстановление. */
 export const SHARES = { protection: 0.2, research: 0.2, restoration: 0.1, development: 0.5 } as const;
@@ -105,8 +108,9 @@ export function monthExchange(src: EconomySources): void {
         store.lake[i] = q2(store.lake[i] - fromLake);
         store.ground[i] = q2(store.ground[i] - fromGround);
       }
-      soils.addPollution(i, DIRT_FULL * crowd * (cities.has(i) ? CITY_DIRT : 1));
-      income[block] += people * INCOME_PER_PERSON;
+      const e = src.effects?.(block) ?? NO_EFFECTS;
+      soils.addPollution(i, DIRT_FULL * crowd * (cities.has(i) ? CITY_DIRT : 1) * e.dirt);
+      income[block] += people * INCOME_PER_PERSON * e.income;
     }
     if (soils.pollutionOf(i) >= CLEAN_FROM) dirty[block].push(i);
   }
@@ -114,7 +118,8 @@ export function monthExchange(src: EconomySources): void {
 
   // Средства блока и очистка: сначала самая грязная земля, пока хватает доли на восстановление.
   for (let b = 0; b < world.blocks.length; b++) {
-    let budget = income[b] * restorationShare(state.threats, b);    let spent = 0;
+    let budget = income[b] * restorationShare(state.threats, b);
+    let spent = 0;
     dirty[b].sort((x, y) => soils.pollutionOf(y) - soils.pollutionOf(x) || x - y);
     for (const i of dirty[b]) {
       const cost = CLEAN_STEP * CLEAN_COST;
@@ -138,10 +143,11 @@ export function yearExchange(src: EconomySources): void {
     const land = world.terrain[i].landShare;
     const people = state.population[i];
     if (!(land > 0) || people <= 0) continue;
-    total += people;
     const block = blockOfCell(world, i);
+    const e = src.effects?.(block) ?? NO_EFFECTS;
+    total += people * e.emission;
     // Недра: маленькие посёлки не добывают (меньше сотой запаса за год).
-    const wanted = q2((ORE_FULL * people) / PEOPLE_MAX);
+    const wanted = q2((ORE_FULL * e.ore * people) / PEOPLE_MAX);
     const taken = wanted > 0 ? geology.mine(i, wanted) : 0;
     if (taken > 0) soils.addPollution(i, taken);
     const stage = vegetation.stageOf(i);

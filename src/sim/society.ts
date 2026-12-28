@@ -9,6 +9,7 @@
 //   - земля: доли двигаются вслед за людьми (освоение до 1% суши ячейки в год, возврат до 0,5%).
 //     Голодные пашут больше и полей не бросают.
 // Переселяются по суше и только в обжитые ячейки.
+// Технологии блока (этап 6) меняют рост, убыль, бегство и нужду в полях.
 //
 // Своего состояния нет: всё берётся из людей, земли и показателей, которые уже сохраняются.
 // Случайности нет. Числа временные, уточняются на прототипе.
@@ -18,6 +19,7 @@ import { CATEGORY_COUNT, CITY, FIELD, FORESTRY, LandUse, PASTURE, WILD } from ".
 import { SHORTAGE, type Nature } from "./nature.ts";
 import type { Soils } from "./soils.ts";
 import type { World } from "./world.ts";
+import { NO_EFFECTS, type EffectsOf } from "./effects.ts";
 
 export interface SocietySources {
   world: Pick<World, "cells" | "terrain" | "regions" | "regionOfCell">;
@@ -25,6 +27,7 @@ export interface SocietySources {
   nature: Pick<Nature, "foodRateOf" | "waterRateOf" | "foodLevelOf" | "waterLevelOf" | "stockMonthsOf">;
   landUse: Pick<LandUse, "getState" | "restore">;
   soils: Pick<Soils, "fertilityOf">;
+  effects?: EffectsOf;
 }
 
 const GROWTH_MAX = 0.01;
@@ -107,7 +110,7 @@ function nearest(world: SocietySources["world"], from: number, reach: number, ok
   return -1;
 }
 
-function stepPeople({ world, humans }: SocietySources, moods: RegionMood[]): void {
+function stepPeople({ world, humans, effects }: SocietySources, moods: RegionMood[]): void {
   const state = humans.getState();
   const before = state.population;
   const left = new Array<number>(before.length).fill(0);
@@ -142,30 +145,36 @@ function stepPeople({ world, humans }: SocietySources, moods: RegionMood[]): voi
       factor = BORDER_FACTOR;
     }
     if (to < 0) continue;
-    const share = mood.fleeing ? LEAVE_MAX * clamp(mood.deficit / DEFICIT_FULL) : DRIFT;
+    const share = mood.fleeing ? LEAVE_MAX * clamp(mood.deficit / DEFICIT_FULL) * (effects?.(blockOf(i)).move ?? 1) : DRIFT;
     send(i, to, people * share * factor);
   }
 
   state.population = before.map((people, i) => {
     const mood = moods[world.regionOfCell[i]];
     const stay = people - left[i];
+    const e = effects?.(blockOf(i)) ?? NO_EFFECTS;
     const rate =
       mood.deficit > 0
-        ? -DECLINE_MAX * clamp(mood.deficit / DEFICIT_FULL)
-        : GROWTH_MAX * clamp((mood.score - 1) / SURPLUS_FULL);
+        ? -DECLINE_MAX * e.decline * clamp(mood.deficit / DEFICIT_FULL)
+        : GROWTH_MAX * e.growth * clamp((mood.score - 1) / SURPLUS_FULL);
     return Math.max(0, stay + Math.round(stay * rate)) + came[i];
   });
   humans.restore(state);
 }
 
-function stepLand({ world, humans, landUse, soils }: SocietySources, moods: RegionMood[]): void {
+function stepLand({ world, humans, landUse, soils, effects }: SocietySources, moods: RegionMood[]): void {
   // Желаемые доли считаются по тому же правилу, что и в начале партии.
   const wanted = new LandUse(world, humans, soils).getState().deep;
+  // С технологиями на ту же еду нужно меньше полей и пастбищ.
+  const perYield = (i: number): number =>
+    humans.populationOf(i) / (effects?.(world.regions[world.regionOfCell[i]].block).food ?? 1);
+  const farmed = new LandUse(world, { populationOf: perYield }, soils).getState().deep;
   const state = landUse.getState();
   for (let i = 0; i < world.terrain.length; i++) {
     const k = i * CATEGORY_COUNT;
     const target = wanted.slice(k, k + CATEGORY_COUNT);
     if (target.reduce((a, b) => a + b, 0) < 0.5) continue;
+    for (const c of [FIELD, PASTURE]) target[c] = farmed[k + c];
     const mood = moods[world.regionOfCell[i]];
     for (const part of [state.deep, state.strip]) {
       const now = part.slice(k, k + CATEGORY_COUNT);

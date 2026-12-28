@@ -3,12 +3,12 @@
 //
 // Устройство в двух словах. Четыре показателя по регионам:
 //   - еда: урожай полей (одна обобщённая культура: площадь, плодородие, тепло и влага этого месяца),
-//     пастбища, рыба и охота. Излишки идут в запас региона, не больше чем на год;
+//     пастбища, рыба и охота. Излишки идут в запас региона, без технологий не больше чем на год;
 //   - вода: реки, озёра и подземные воды там, где живут люди;
 //   - ресурсы: древесина (зрелый и молодой лес) и запас недр;
 //   - устойчивость: покров, плодородие и разнообразие растений.
 // Природа здесь только читается: модуль не меняет ни природу, ни людей и землю.
-// Рост и убыль людей от нехватки придут в куске 4.
+// Технологии блока (этап 6) увеличивают урожай, доступную воду и запас еды.
 //
 // Хранится то, что нельзя восстановить: запас еды и средние за год. Ресурсы и устойчивость
 // всегда считаются заново из природы. Хранимые числа округляются.
@@ -24,6 +24,7 @@ import { FIELD, WILD, type LandUse } from "./landUse.ts";
 import type { Soils } from "./soils.ts";
 import type { Vegetation } from "./vegetation.ts";
 import type { World } from "./world.ts";
+import { NO_EFFECTS, type EffectsOf } from "./effects.ts";
 
 export interface NatureState {
   /** Сколько людей кормит единица «сырой» еды. Подбирается один раз в начале партии. */
@@ -46,6 +47,7 @@ export interface NatureSources {
   geology: Pick<Geology, "reserveOf">;
   humans: Pick<Humans, "populationOf">;
   landUse: Pick<LandUse, "shareOf">;
+  effects?: EffectsOf;
 }
 
 /** Хватает ли людям: нет людей, хватает, туго, нехватка. */
@@ -56,7 +58,7 @@ export const SHORTAGE = 2;
 
 // ---------- временные значения (уточняются на прототипе) ----------
 
-/** Запас еды в начале партии и его предел, месяцев (с технологиями вырастет на этапе 6). */
+/** Запас еды в начале партии и его предел без технологий, месяцев. */
 export const STOCK_MONTHS = 12;
 /** Во сколько раз еды на планете в начале партии больше, чем нужно. */
 const FOOD_MARGIN = 1.25;
@@ -122,10 +124,11 @@ export class Nature {
         this.st.waterRate[r] = 0;
         return;
       }
-      const harvest = food * this.st.foodScale;
-      this.st.stock[r] = Math.round(clamp(this.st.stock[r] + harvest - people, 0, STOCK_MONTHS * people));
+      const e = this.src.effects?.(region.block) ?? NO_EFFECTS;
+      const harvest = food * this.st.foodScale * e.food;
+      this.st.stock[r] = Math.round(clamp(this.st.stock[r] + harvest - people, 0, (STOCK_MONTHS + e.stock) * people));
       this.st.foodRate[r] = this.average(this.st.foodRate[r], harvest / people);
-      this.st.waterRate[r] = this.average(this.st.waterRate[r], water / people);
+      this.st.waterRate[r] = this.average(this.st.waterRate[r], (water * e.water) / people);
     });
     this.refresh();
   }
