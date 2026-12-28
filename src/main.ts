@@ -2,6 +2,8 @@
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { economyTick } from "./sim/economy.ts";
 import { effectsOf } from "./sim/effects.ts";
+import { damLines, damsTick, withCoastDams, withRiverDams } from "./sim/dams.ts";
+import { DamMarks } from "./render/damMarks.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Animals } from "./sim/animals.ts";
 import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
@@ -257,6 +259,7 @@ function showCell(cellId: number | null): void {
     ...(t.landShare > 0
       ? [
           humansLine(cellId),
+          ...damLines(humans.threatState(), cellId, ocean.seaLevel),
           researchLine(humans.threatState(), world.regions[region].block),
           landUseLine(cellId),
           ...natureLines(region),
@@ -276,10 +279,11 @@ try {
       let climateChanged = false;
       for (const tick of clock.advance(dt)) {
         climate.onTick(tick);
-        ocean.onTick(tick);
+        // Океан с учётом береговых дамб.
+        withCoastDams(tick, ocean, humans.threatState(), () => ocean.onTick(tick));
         geology.onTick(tick);
-        // Вода после геологии: календарь мог поменять рельеф в этот же год.
-        hydrology.onTick(tick);
+        // Вода после геологии: календарь мог поменять рельеф в этот же год. Плотины держат свой запас.
+        withRiverDams(tick, hydrology, humans.threatState(), () => hydrology.onTick(tick));
         // Растительность после воды: читает климат года, воду, почвы и землепользование.
         vegetation.onTick(tick);
         // Микробы после растительности: читают покров этого года и загрязнение почв.
@@ -295,6 +299,8 @@ try {
         updateCities(tick, humans);
         outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState(), developmentOf(humans.threatState(), world.blocks.length));
         researchTick(tick, { world, humans, water: hydrology, soils, geology, vegetation });
+        // Дамбы после исследований: строят и чинят из доли на защиту.
+        damsTick(tick, { world, humans, water: hydrology, ocean });
         economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation, effects });
         if (tick.kind === "month") climateChanged = true;
       }
@@ -315,6 +321,7 @@ try {
     nature,
   );
   globe.addOverlay(new CityDots(world, humans));
+  globe.addOverlay(new DamMarks(world, humans));
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
 }
