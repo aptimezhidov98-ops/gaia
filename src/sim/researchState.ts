@@ -17,6 +17,8 @@ export interface ResearchState {
   alarm: number[];
   /** Обычное число людей в блоке (берётся в первый год); 0 до него. */
   ref: number;
+  /** Дамбы и плотины (dams.ts): по четыре числа: ячейка, вид, уровень, состояние. Нет, пока ничего не построено. */
+  dams?: number[];
 }
 
 export function newResearch(blockCount: number): ResearchState {
@@ -31,7 +33,22 @@ export function newResearch(blockCount: number): ResearchState {
 }
 
 export function copyResearch(s: ResearchState): ResearchState {
-  return { points: s.points.slice(), done: s.done.slice(), slots: s.slots.slice(), alarm: s.alarm.slice(), ref: s.ref };
+  return {
+    points: s.points.slice(), done: s.done.slice(), slots: s.slots.slice(), alarm: s.alarm.slice(), ref: s.ref,
+    ...(s.dams ? { dams: s.dams.slice() } : {}),
+  };
+}
+
+function validDams(x: unknown): x is number[] {
+  if (!Array.isArray(x) || x.length % 4 !== 0) return false;
+  for (let k = 0; k < x.length; k += 4) {
+    const [cell, kind, level, state] = x.slice(k, k + 4) as unknown[];
+    if (typeof cell !== "number" || !Number.isInteger(cell) || cell < 0) return false;
+    if (kind !== 0 && kind !== 1) return false;
+    if (level !== 1 && level !== 2 && level !== 3) return false;
+    if (typeof state !== "number" || !(state >= 0 && state <= 1)) return false;
+  }
+  return true;
 }
 
 export function validateResearch(raw: unknown, blockCount: number): ResearchState | null {
@@ -45,5 +62,10 @@ export function validateResearch(raw: unknown, blockCount: number): ResearchStat
   if (!ok(r.slots, blockCount * SLOT_COUNT, -1, TECH_COUNT - 1, true)) return null;
   if (!ok(r.alarm, blockCount, -1, TECH_COUNT - 1, true)) return null;
   if (typeof r.ref !== "number" || !(r.ref >= 0) || !Number.isFinite(r.ref)) return null;
-  return copyResearch({ points: r.points, done: r.done, slots: r.slots, alarm: r.alarm, ref: r.ref });
+  const dams = r.dams;
+  if (dams !== undefined && !validDams(dams)) return null;
+  return copyResearch({
+    points: r.points, done: r.done, slots: r.slots, alarm: r.alarm, ref: r.ref,
+    ...(dams ? { dams } : {}),
+  });
 }
