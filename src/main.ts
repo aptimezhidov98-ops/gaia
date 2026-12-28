@@ -1,6 +1,7 @@
 // Точка входа веб-версии: собирает мир, часы, климат, глобус и панель.
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { economyTick } from "./sim/economy.ts";
+import { effectsOf } from "./sim/effects.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Animals } from "./sim/animals.ts";
 import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
@@ -14,12 +15,15 @@ import { Nature } from "./sim/nature.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
-import { societyTick } from "./sim/society.ts";import { Vegetation } from "./sim/vegetation.ts";
+import { societyTick } from "./sim/society.ts";
+import { Vegetation } from "./sim/vegetation.ts";
 import { Globe } from "./render/globe.ts";
 import { CityDots } from "./render/cityDots.ts";
-import { cityLabel, updateCities } from "./sim/cities.ts";import type { Layer } from "./render/palette.ts";
+import { cityLabel, updateCities } from "./sim/cities.ts";
+import type { Layer } from "./render/palette.ts";
 import { developmentOf, researchLine, researchTick } from "./sim/research.ts";
-import { outlookTick } from "./sim/outlook.ts";import { createHud } from "./ui/hud.ts";
+import { outlookTick } from "./sim/outlook.ts";
+import { createHud } from "./ui/hud.ts";
 import { createBrowserStorage } from "./ui/browserStorage.ts";
 import { doLoad, doSave } from "./ui/saveLoad.ts";
 
@@ -58,8 +62,10 @@ const landUse = new LandUse(world, humans, soils);
 vegetation.setLandUse(landUse);
 animals.setLandUse(landUse);
 soils.setFieldSource(landUse);
+// Действие технологий блока на природу и людей.
+const effects = (block: number) => effectsOf(humans.threatState(), block);
 // Показатели природы для людей последними: они только читают всё остальное.
-const nature = new Nature({ world, climate, water: hydrology, soils, vegetation, animals, geology, humans, landUse });
+const nature = new Nature({ world, climate, water: hydrology, soils, vegetation, animals, geology, humans, landUse, effects });
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -248,7 +254,16 @@ function showCell(cellId: number | null): void {
     ...(marine >= 1 ? [`морские травы и водоросли ${marine}`] : []),
     microbesLine(cellId, t.landShare > 0, t.landShare < 1),
     animalsLine(cellId),
-    ...(t.landShare > 0 ? [humansLine(cellId), researchLine(humans.threatState(), world.regions[region].block), landUseLine(cellId), ...natureLines(region), `запасы блока: сырьё ${fmt(humans.rawOf(world.regions[region].block))} · средства ${fmt(humans.fundsOf(world.regions[region].block))}`] : []),    `соседей: ${world.cells[cellId].neighbors.length}`,
+    ...(t.landShare > 0
+      ? [
+          humansLine(cellId),
+          researchLine(humans.threatState(), world.regions[region].block),
+          landUseLine(cellId),
+          ...natureLines(region),
+          `запасы блока: сырьё ${fmt(humans.rawOf(world.regions[region].block))} · средства ${fmt(humans.fundsOf(world.regions[region].block))}`,
+        ]
+      : []),
+    `соседей: ${world.cells[cellId].neighbors.length}`,
   ]);
 }
 
@@ -276,12 +291,14 @@ try {
         // Показатели природы после всех: собирают урожай и считают воду этого месяца.
         nature.onTick(tick);
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
-        societyTick(tick, { world, humans, nature, landUse, soils });
+        societyTick(tick, { world, humans, nature, landUse, soils, effects });
         updateCities(tick, humans);
         outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState(), developmentOf(humans.threatState(), world.blocks.length));
         researchTick(tick, { world, humans, water: hydrology, soils, geology, vegetation });
-        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation });        if (tick.kind === "month") climateChanged = true;
-      }      if (climateChanged) {
+        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation, effects });
+        if (tick.kind === "month") climateChanged = true;
+      }
+      if (climateChanged) {
         globe?.refresh();
         showCell(selectedCell);
       }
@@ -298,7 +315,8 @@ try {
     nature,
   );
   globe.addOverlay(new CityDots(world, humans));
-} catch {  root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
+} catch {
+  root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
 }
 hud.setSpeed("pause");
 hud.setLayer("map");
