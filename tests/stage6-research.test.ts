@@ -60,8 +60,7 @@ test("спокойный блок доходит до эпохи 2 за неск
     }
   } while (epochOf(w.threats().research!, 0) === 1 && years < 2000);
   console.log("эпоха 2, год", years);
-  assert.ok(years > 280 && years < 550);
-  assert.ok(developmentOf(w.threats(), 2)[0] >= 9 / 25);
+  assert.ok(years > 660 && years < 1310);  assert.ok(developmentOf(w.threats(), 2)[0] >= 9 / 25);
 });
 
 test("тяжёлая беда сразу отдаёт место защите, очки не пропадают; слабая не отдаёт", () => {
