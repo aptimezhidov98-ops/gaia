@@ -10,6 +10,7 @@
 //     Голодные пашут больше и полей не бросают.
 // Переселяются по суше и только в обжитые ячейки.
 // Технологии блока (этап 6) меняют рост, убыль, бегство и нужду в полях.
+// Переселение через границу зависит от отношений блоков (relations.ts).
 //
 // Своего состояния нет: всё берётся из людей, земли и показателей, которые уже сохраняются.
 // Случайности нет. Числа временные, уточняются на прототипе.
@@ -20,6 +21,7 @@ import { SHORTAGE, type Nature } from "./nature.ts";
 import type { Soils } from "./soils.ts";
 import type { World } from "./world.ts";
 import { NO_EFFECTS, type EffectsOf } from "./effects.ts";
+import type { Border } from "./relations.ts";
 
 export interface SocietySources {
   world: Pick<World, "cells" | "terrain" | "regions" | "regionOfCell">;
@@ -28,6 +30,8 @@ export interface SocietySources {
   landUse: Pick<LandUse, "getState" | "restore">;
   soils: Pick<Soils, "fertilityOf">;
   effects?: EffectsOf;
+  /** Граница блоков на этот год; без неё переселение через границу обычное. */
+  border?: Border;
 }
 
 const GROWTH_MAX = 0.01;
@@ -110,7 +114,7 @@ function nearest(world: SocietySources["world"], from: number, reach: number, ok
   return -1;
 }
 
-function stepPeople({ world, humans, effects }: SocietySources, moods: RegionMood[]): void {
+function stepPeople({ world, humans, effects, border }: SocietySources, moods: RegionMood[]): void {
   const state = humans.getState();
   const before = state.population;
   const left = new Array<number>(before.length).fill(0);
@@ -124,6 +128,7 @@ function stepPeople({ world, humans, effects }: SocietySources, moods: RegionMoo
     mood.room -= moved;
     left[from] += moved;
     came[to] += moved;
+    if (blockOf(from) !== blockOf(to)) border?.moved(blockOf(from), blockOf(to), moved);
   };
 
   for (let i = 0; i < before.length; i++) {
@@ -145,6 +150,7 @@ function stepPeople({ world, humans, effects }: SocietySources, moods: RegionMoo
       factor = BORDER_FACTOR;
     }
     if (to < 0) continue;
+    if (blockOf(to) !== blockOf(i)) factor *= border?.open(blockOf(i), blockOf(to), mood.fleeing) ?? 1;
     const share = mood.fleeing ? LEAVE_MAX * clamp(mood.deficit / DEFICIT_FULL) * (effects?.(blockOf(i)).move ?? 1) : DRIFT;
     send(i, to, people * share * factor);
   }

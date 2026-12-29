@@ -19,6 +19,10 @@ export interface ResearchState {
   ref: number;
   /** Дамбы и плотины (dams.ts): по четыре числа: ячейка, вид, уровень, состояние. Нет, пока ничего не построено. */
   dams?: number[];
+  /** Отношения соседних блоков (relations.ts): по три числа: блок, блок, отношение от -1 до 1. */
+  ties?: number[];
+  /** Сколько лет подряд у блока нехватка еды или воды: по числу на блок. */
+  trouble?: number[];
 }
 
 export function newResearch(blockCount: number): ResearchState {
@@ -36,6 +40,8 @@ export function copyResearch(s: ResearchState): ResearchState {
   return {
     points: s.points.slice(), done: s.done.slice(), slots: s.slots.slice(), alarm: s.alarm.slice(), ref: s.ref,
     ...(s.dams ? { dams: s.dams.slice() } : {}),
+    ...(s.ties ? { ties: s.ties.slice() } : {}),
+    ...(s.trouble ? { trouble: s.trouble.slice() } : {}),
   };
 }
 
@@ -51,6 +57,12 @@ function validDams(x: unknown): x is number[] {
   return true;
 }
 
+function validTies(x: unknown, blockCount: number): x is number[] {
+  if (!Array.isArray(x) || x.length % 3 !== 0) return false;
+  return x.every((v: unknown, k) =>
+    typeof v === "number" && (k % 3 === 2 ? v >= -1 && v <= 1 : Number.isInteger(v) && v >= 0 && v < blockCount));
+}
+
 export function validateResearch(raw: unknown, blockCount: number): ResearchState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -64,8 +76,14 @@ export function validateResearch(raw: unknown, blockCount: number): ResearchStat
   if (typeof r.ref !== "number" || !(r.ref >= 0) || !Number.isFinite(r.ref)) return null;
   const dams = r.dams;
   if (dams !== undefined && !validDams(dams)) return null;
+  const ties = r.ties;
+  if (ties !== undefined && !validTies(ties, blockCount)) return null;
+  const trouble = r.trouble;
+  if (trouble !== undefined && !ok(trouble, blockCount, 0, 50, true)) return null;
   return copyResearch({
     points: r.points, done: r.done, slots: r.slots, alarm: r.alarm, ref: r.ref,
     ...(dams ? { dams } : {}),
+    ...(ties ? { ties } : {}),
+    ...(trouble ? { trouble } : {}),
   });
 }
