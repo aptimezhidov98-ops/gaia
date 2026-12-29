@@ -26,8 +26,8 @@ import { outlookTick } from "../src/sim/outlook.ts";
 import { sharesOf } from "../src/sim/threats.ts";
 
 const SEED = 1;
-const YEARS = 700;
-const REPEAT = 400;
+const YEARS = 1500;
+const REPEAT = 1200;
 const FORKS = [
   ["удобрения и химия", "бережное земледелие"],
   ["уголь и нефть", "гидро- и ветроэнергия"],
@@ -121,7 +121,7 @@ test("этап 6: долгий прогон всего мира без игро�
     }
     const spending = new Set(Array.from({ length: blocks }, (_, b) => JSON.stringify(sharesOf(threats!, b))));
     if (spending.size > 1) differentSpending = true;
-    if (y % 100 === 0) {
+    if (y % 300 === 0) {
       report.push(
         `год ${y}: людей ${Math.round(a.humans.totalPopulation() / 1e6)} млн · температура ${a.meanTemp().toFixed(1)} · море ${a.ocean.seaLevel.toFixed(2)} · дикая природа ${Math.round(a.wildShare() * 100)}% · дамб ${damsOf(threats).length}`,
       );
@@ -148,14 +148,14 @@ test("этап 6: долгий прогон всего мира без игро�
   assert.ok(Math.abs(a.meanTemp() - startTemp) < 5, `температура: ${startTemp} → ${a.meanTemp()}`);
   assert.ok(Math.abs(a.ocean.seaLevel) < 5, `море: ${a.ocean.seaLevel}`);
   assert.ok(a.wildShare() > 0.1, `дикой природы почти не осталось: ${a.wildShare()}`);
+  // Тот же seed даёт тот же результат.
+  const b = setup();
+  for (let y = 1; y <= REPEAT; y++) b.year();
+  assert.equal(b.snapshot(), saved, "повтор с тем же seed разошёлся");
+
   // Блоки разные.
   assert.ok(enteredAt.some((y) => y > 0), "ни один блок не дошёл до эпохи 2");
   assert.ok(new Set(enteredAt).size > 1, "все блоки вошли в эпоху 2 одновременно");
   assert.ok(chosen.some((set) => set.size > 1), "все блоки выбрали одни и те же ветки");
   assert.ok(differentSpending, "все блоки всегда тратят одинаково");
-
-  // Тот же seed даёт тот же результат.
-  const b = setup();
-  for (let y = 1; y <= REPEAT; y++) b.year();
-  assert.equal(b.snapshot(), saved, "повтор с тем же seed разошёлся");
 });
