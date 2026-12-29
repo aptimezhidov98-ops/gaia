@@ -4,6 +4,7 @@ import { economyTick } from "./sim/economy.ts";
 import { effectsOf } from "./sim/effects.ts";
 import { damLines, damsTick, withCoastDams, withRiverDams } from "./sim/dams.ts";
 import { DamMarks } from "./render/damMarks.ts";
+import { borderOf, relationsLine, relationsTick } from "./sim/relations.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Animals } from "./sim/animals.ts";
 import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
@@ -259,6 +260,7 @@ function showCell(cellId: number | null): void {
     ...(t.landShare > 0
       ? [
           humansLine(cellId),
+          relationsLine(world, humans, seed, world.regions[region].block),
           ...damLines(humans.threatState(), cellId, ocean.seaLevel),
           researchLine(humans.threatState(), world.regions[region].block),
           landUseLine(cellId),
@@ -295,10 +297,14 @@ try {
         // Показатели природы после всех: собирают урожай и считают воду этого месяца.
         nature.onTick(tick);
         // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
-        societyTick(tick, { world, humans, nature, landUse, soils, effects });
+        // Граница блоков на этот год: от отношений зависит переселение через неё.
+        const border = tick.kind === "year" ? borderOf(world, humans, seed) : undefined;
+        societyTick(tick, { world, humans, nature, landUse, soils, effects, border });
         updateCities(tick, humans);
         outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState(), developmentOf(humans.threatState(), world.blocks.length));
         researchTick(tick, { world, humans, water: hydrology, soils, geology, vegetation });
+        // Соседи после исследований: помощь и изменение отношений.
+        relationsTick(tick, { world, humans, nature, seed }, border);
         // Дамбы после исследований: строят и чинят из доли на защиту.
         damsTick(tick, { world, humans, water: hydrology, ocean });
         economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation, effects });
