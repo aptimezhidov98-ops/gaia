@@ -5,9 +5,26 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm test
+      - run: npm test 2>&1 | tee report.txt
+        shell: bash
+      - name: Сводка для проверки
+        if: always() && github.event_name == 'push'
+        run: |
+          mkdir /tmp/r
+          {
+            echo "коммит $GITHUB_SHA"
+            grep -E -A14 "^ *not ok" report.txt || true
+            grep -E "^# (ОТЧЁТ|год|блок|в начале|pass|fail|tests)" report.txt || true
+          } > /tmp/r/summary.txt
+          cd /tmp/r
+          git init -q -b reports
+          git add summary.txt
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "сводка"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} reports
