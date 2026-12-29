@@ -77,8 +77,7 @@ const COAL = 9;
 const CLEAN = 10;
 
 // ---------- временные значения (уточняются на прототипе) ----------
-const UNIT = 40;
-const KNOW_CHEAPER = 0.3;
+const UNIT = { 1: 95, 2: 12 } as const;const KNOW_CHEAPER = 0.3;
 export const BONUS_MAX = 0.3;
 const EPOCH2_NEED = 9;
 const WORRY_SCALE = 3;
@@ -114,8 +113,8 @@ export function costOf(s: ThreatState, b: number, id: number): number {
   const before = TECHS.filter((o) => o.direction === t.direction && o.epoch === 1).length;
   const base = t.epoch === 1 ? 1 + 0.5 * t.step : 1.5 + 0.5 * (t.step - before);
   const know = Math.max(0, ...t.guards.map((g) => knowledgeOf(s, b, g)));
-  return UNIT * base * (1 - KNOW_CHEAPER * know);
-}
+  const unit = UNIT[s.research ? epochOf(s.research, b) : 1];
+  return unit * base * (1 - KNOW_CHEAPER * know);}
 
 /** Отдаёт одно место защите, которую требует тяжёлая беда. */
 function applyAlarm(s: ThreatState, r: ResearchState, b: number): void {
