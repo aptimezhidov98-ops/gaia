@@ -9,7 +9,7 @@
 // одно место защите, накопленные очки не пропадают.
 // Эпоха 2 наступает, когда освоено 9 из 11 ступеней эпохи 1 и есть хоть одна в каждом направлении.
 // Действие самих технологий на мир это следующий кусок.
-// Случайности нет. Числа временные.
+// Выбор ветки: земля, нрав блока (зависит от seed) и тревоги. Числа временные.
 
 import type { Geology } from "./geology.ts";
 import type { Humans } from "./humans.ts";
@@ -77,7 +77,9 @@ const COAL = 9;
 const CLEAN = 10;
 
 // ---------- временные значения (уточняются на прототипе) ----------
-const UNIT = { 1: 95, 2: 12 } as const;const KNOW_CHEAPER = 0.3;
+/** Цена ступени по эпохе самого блока: эпоха 1 около 1000 лет, эпоха 2 около 300. */
+const UNIT = { 1: 95, 2: 12 } as const;
+const KNOW_CHEAPER = 0.3;
 export const BONUS_MAX = 0.3;
 const EPOCH2_NEED = 9;
 const WORRY_SCALE = 3;
@@ -114,7 +116,8 @@ export function costOf(s: ThreatState, b: number, id: number): number {
   const base = t.epoch === 1 ? 1 + 0.5 * t.step : 1.5 + 0.5 * (t.step - before);
   const know = Math.max(0, ...t.guards.map((g) => knowledgeOf(s, b, g)));
   const unit = UNIT[s.research ? epochOf(s.research, b) : 1];
-  return unit * base * (1 - KNOW_CHEAPER * know);}
+  return unit * base * (1 - KNOW_CHEAPER * know);
+}
 
 /** Отдаёт одно место защите, которую требует тяжёлая беда. */
 function applyAlarm(s: ThreatState, r: ResearchState, b: number): void {
@@ -158,7 +161,10 @@ export interface ResearchSources {
   vegetation: Pick<Vegetation, "stageOf">;
 }
 
-/** Для каждого блока насколько он богат нужным для каждого направления: 0-1, 0.5 как в среднем по планете. */
+/**
+ * Для каждого блока насколько он богат нужным для каждого направления: 0-1, 0.5 как в среднем по планете.
+ * В конце отдельно плодородие [6] и пресная вода [7]: по ним блок выбирает ветку.
+ */
 export function resourcesOf(src: ResearchSources, cities: readonly number[]): number[][] {
   const { world } = src;
   // суша, плодородие, пресная вода, недра, лес, порты, берег, города
@@ -185,18 +191,31 @@ export function resourcesOf(src: ResearchSources, cities: readonly number[]): nu
       const mean = k === 7 ? total[7] / sums.length : total[0] > 0 ? total[k] / total[0] : 0;
       return mean > 0 ? clamp(own / (2 * mean), 0, 1) : 0;
     };
-    return [(rel(1) + rel(2)) / 2, rel(3), (rel(4) + rel(3)) / 2, rel(5), rel(7), rel(6)];
+    return [(rel(1) + rel(2)) / 2, rel(3), (rel(4) + rel(3)) / 2, rel(5), rel(7), rel(6), rel(1), rel(2)];
   });
 }
 
 const worry = (s: ThreatState, b: number, threats: readonly number[]): number =>
   Math.max(0, ...threats.map((t) => worryOf(s, b, t)));
 
-/** Какую ветку развилки берёт блок. */
-function branch(s: ThreatState, b: number, open: number[], rich: number[], river: number): number {
+/** Нрав блока для развилки, 0-1: выше 0.5 бережливее. Следует из склонностей, а они из seed. */
+function temper(src: ResearchSources, b: number, fork: number): number {
+  let h = Math.imul(b * 2 + fork + 1, 0x9e3779b1);
+  for (let d = 0; d < 6; d++) h = Math.imul(h ^ Math.round(src.humans.inclinationOf(b, d) * 1e6), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Какую ветку берёт блок: земля направляет, нрав отклоняет, тревога главнее всего. */
+function branch(src: ResearchSources, s: ThreatState, b: number, open: number[], rich: number[]): number {
   const of = (...names: Threat[]): number => worry(s, b, names.map((n) => THREAT_NAMES.indexOf(n)));
-  if (open.includes(CAREFUL)) return of("падение плодородия", "загрязнение") >= FORK_WORRY ? CAREFUL : FERTILIZER;
-  return of("потепление", "загрязнение") + 0.5 * river > rich[1] ? CLEAN : COAL;
+  const careful = open.includes(CAREFUL);
+  // поля: богатую почву берегут; энергия: реки против недр
+  const land = clamp(careful ? 4 * (rich[6] - 0.5) : 2 * (rich[7] - rich[1]), -1, 1);
+  const alarm = careful ? of("падение плодородия", "загрязнение") : of("потепление", "загрязнение");
+  const score = land + temper(src, b, careful ? 0 : 1) - 0.5 + (2 * alarm) / FORK_WORRY;
+  if (careful) return score > 0 ? CAREFUL : FERTILIZER;
+  return score > 0 ? CLEAN : COAL;
 }
 
 /** Заполняет свободные места: беды и склонность весят поровну. */
@@ -212,7 +231,7 @@ function fill(src: ResearchSources, s: ThreatState, r: ResearchState, b: number,
       const open = nextIn(r, b, d);
       if (open.length === 0) continue;
       const started = open.find((id) => r.points[b * TECH_COUNT + id] > 0);
-      const id = started ?? (open.length > 1 ? branch(s, b, open, rich, rich[0]) : open[0]);
+      const id = started ?? (open.length > 1 ? branch(src, s, b, open, rich) : open[0]);
       // при равенстве вперёд идёт отстающее направление
       const score = src.humans.inclinationOf(b, d) + Math.min(1, worry(s, b, TECHS[id].guards) / WORRY_SCALE) - 0.001 * TECHS[id].step;
       if (score > bestScore) [best, bestScore] = [id, score];
