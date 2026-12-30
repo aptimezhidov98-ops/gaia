@@ -12,11 +12,13 @@ export interface Effects {
   income: number; ore: number; dirt: number; emission: number;
   /** Прибавка к запасу еды, месяцев. */
   stock: number;
+  /** Множитель скорости исследований. */
+  research: number;
 }
 export type EffectsOf = (block: number) => Effects;
 
 export const NO_EFFECTS: Readonly<Effects> = {
-  food: 1, water: 1, growth: 1, decline: 1, move: 1, income: 1, ore: 1, dirt: 1, emission: 1, stock: 0,
+  food: 1, water: 1, growth: 1, decline: 1, move: 1, income: 1, ore: 1, dirt: 1, emission: 1, stock: 0, research: 1,
 };
 
 /** Эти числа перемножаются, остальные складываются. */
@@ -38,11 +40,12 @@ const TABLE: Record<string, Partial<Effects>> = {
   "сталь и бетон": { income: 0.15 },
   "санитария и канализация": { decline: 0.8, dirt: 0.7 },
   "дороги и порты": { income: 0.1 },
-  "письменность и счёт": { income: 0.1, stock: 3 },
+  "письменность и счёт": { income: 0.1, stock: 3, research: 0.1 },
   "рынки и деньги": { income: 0.2 },
   "железные дороги и пароходы": { move: 1.5, stock: 6 },
   "календарь и наблюдения": { food: 0.05 },
   "лечение и гигиена": { growth: 0.2, decline: 0.9 },
+  "университеты и лаборатории": { research: 0.3 },
   "вакцины и больницы": { growth: 0.3, decline: 0.85 },
   "мореходство": { food: 0.05 },
   "океанские суда и подводные кабели": { food: 0.05, income: 0.1 },

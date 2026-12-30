@@ -1,14 +1,14 @@
-// Исследования блоков («Человечество», п. 9.1-9.3). Этап 6, кусок 3.
+// Исследования блоков («Человечество», п. 7 и 9.1-9.3). Этап 6, кусок 3.
 //
 // Раз в год каждый блок:
-//   - копит очки: чем больше доля средств на исследования и людей, тем быстрее;
+//   - копит очки: чем больше доля средств, людей и доход, тем быстрее; с пустой казной намного медленнее;
 //   - делит их между тремя технологиями из разных направлений;
 //   - на свободное место берёт то, что подсказывают беды и склонность (поровну);
-//   - учится быстрее там, где рядом нужные ресурсы (до 30%).
+//   - учится быстрее там, где рядом нужные ресурсы (до 30%);
+//   - разбирает недавно пережитые беды, а с сильной наукой и беды соседей.
 // Против понятой беды дешевле, высокая ступень дороже. Тяжёлая беда сразу отдаёт
 // одно место защите, накопленные очки не пропадают.
 // Эпоха 2 наступает, когда освоено 9 из 11 ступеней эпохи 1 и есть хоть одна в каждом направлении.
-// Действие самих технологий на мир это следующий кусок.
 // Выбор ветки: земля, нрав блока (зависит от seed) и тревоги. Числа временные.
 
 import type { Geology } from "./geology.ts";
@@ -18,12 +18,14 @@ import type { Soils } from "./soils.ts";
 import type { Vegetation } from "./vegetation.ts";
 import type { World } from "./world.ts";
 import { INCOME_PER_PERSON } from "./economy.ts";
+import { effectsOf } from "./effects.ts";
 import { isCoastal } from "./terrain.ts";
 import { worryOf } from "./outlook.ts";
+import { neighborPairs } from "./relations.ts";
 import { newResearch, SLOT_COUNT, TECH_COUNT, type ResearchState } from "./researchState.ts";
 import {
-  CALM_SHARES, knowledgeOf, newThreats, noteEvent, SHARE_COUNT, sharesOf, STRONG_MIN,
-  THREAT_NAMES, type ThreatState,
+  CALM_SHARES, knowledgeOf, MEMORY_YEARS, newThreats, noteEvent, SHARE_COUNT, sharesOf, STRONG_MIN,
+  THREAT_COUNT, THREAT_NAMES, type ThreatState,
 } from "./threats.ts";
 
 type Threat = (typeof THREAT_NAMES)[number];
@@ -75,10 +77,13 @@ const FERTILIZER = 4;
 const CAREFUL = 5;
 const COAL = 9;
 const CLEAN = 10;
+const SCIENCE = 4;
+
+const idOf = (name: string): number => TECHS.findIndex((t) => t.name === name);
 
 // ---------- временные значения (уточняются на прототипе) ----------
 /** Цена ступени по эпохе самого блока: эпоха 1 около 1000 лет, эпоха 2 около 300. */
-const UNIT = { 1: 95, 2: 12 } as const;
+const UNIT = { 1: 112, 2: 22 } as const;
 const KNOW_CHEAPER = 0.3;
 export const BONUS_MAX = 0.3;
 const EPOCH2_NEED = 9;
@@ -87,13 +92,35 @@ const FORK_WORRY = 1;
 const LAKE_MIN = 200;
 /** Ступеней у блока в эпохах 1-2 (развилка считается одной). */
 const STEPS_ALL = 25;
+/** Какая часть скорости исследований остаётся с пустой казной. */
+const BROKE_SPEED = 0.25;
+/** Знание в год от разбора своей беды у самого развитого блока. */
+const STUDY = 0.02;
+/** То же по бедам соседа и потолок знания, полученного таким путём. */
+const NEIGHBOR_STUDY = 0.01;
+export const NEIGHBOR_CAP = 0.5;
+/** Прибавка к разбору от календаря и наблюдений и от метеорологии (для погодных бед). */
+const CALENDAR_STUDY = 1.1;
+const WEATHER_STUDY = 1.5;
+/** Насколько раньше замечает медленные изменения блок с сильной наукой. */
+const KEEN_BONUS = 0.35;
+
+const WEATHER: readonly Threat[] = [
+  "ураган", "смерч", "дерехо", "песчаная буря", "ледяная буря", "волна жары", "волна холода", "засуха",
+];
 
 const q2 = (x: number): number => Math.round(x * 100) / 100;
+const q4 = (x: number): number => Math.round(x * 10000) / 10000;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 
 const isDone = (r: ResearchState, b: number, id: number): boolean => r.done[b * TECH_COUNT + id] === 1;
 const stepDone = (r: ResearchState, b: number, t: Tech): boolean =>
   TECHS.some((o, id) => o.direction === t.direction && o.step === t.step && isDone(r, b, id));
+/** Сильная наука: освоены университеты и лаборатории. */
+const keen = (r: ResearchState, b: number): boolean => isDone(r, b, idOf("университеты и лаборатории"));
+/** Доля освоенных ступеней блока. */
+const depthOf = (r: ResearchState, b: number): number =>
+  r.done.slice(b * TECH_COUNT, (b + 1) * TECH_COUNT).filter((x) => x === 1).length / STEPS_ALL;
 
 export function epochOf(r: ResearchState, b: number): 1 | 2 {
   const first = TECHS.map((t, id) => ({ t, id })).filter(({ t, id }) => t.epoch === 1 && isDone(r, b, id));
@@ -240,6 +267,33 @@ function fill(src: ResearchSources, s: ThreatState, r: ResearchState, b: number,
   }
 }
 
+/**
+ * Наука разбирает беды («Человечество», п. 7). Свои, пока память о них свежа.
+ * С сильной наукой ещё и соседские: они дают знание только до NEIGHBOR_CAP.
+ * Чем развитее блок, тем слабее прибавка от каждой следующей ступени.
+ */
+function study(s: ThreatState, r: ResearchState, b: number, neighbors: readonly number[]): void {
+  const power = Math.sqrt(depthOf(r, b)) * (isDone(r, b, idOf("календарь и наблюдения")) ? CALENDAR_STUDY : 1);
+  if (power <= 0) return;
+  const forecast = isDone(r, b, idOf("метеорология"));
+  for (let t = 0; t < THREAT_COUNT; t++) {
+    const i = b * THREAT_COUNT + t;
+    const boost = forecast && WEATHER.includes(THREAT_NAMES[t]) ? WEATHER_STUDY : 1;
+    if (s.peak[i] > 0 && s.quiet[i] <= MEMORY_YEARS && s.known[i] < 1) {
+      s.known[i] = q4(Math.min(1, s.known[i] + STUDY * power * boost));
+      s.peak[i] = Math.max(s.peak[i], s.known[i]);
+    }
+    if (!keen(r, b)) continue;
+    for (const n of neighbors) {
+      const j = n * THREAT_COUNT + t;
+      if (s.quiet[j] > MEMORY_YEARS || s.known[j] <= s.known[i] || s.known[i] >= NEIGHBOR_CAP) continue;
+      s.known[i] = q4(Math.min(NEIGHBOR_CAP, s.known[j], s.known[i] + NEIGHBOR_STUDY * power * boost));
+      s.peak[i] = Math.max(s.peak[i], s.known[i]);
+      s.quiet[i] = 0;
+    }
+  }
+}
+
 export function researchTick(tick: { kind: string }, src: ResearchSources): void {
   if (tick.kind !== "year") return;
   const { world, humans } = src;
@@ -251,17 +305,28 @@ export function researchTick(tick: { kind: string }, src: ResearchSources): void
   state.population.forEach((p, i) => (people[world.regions[world.regionOfCell[i]].block] += p));
   if (r.ref <= 0) r.ref = Math.round(people.reduce((a, p) => a + p, 0) / count);
   const rich = resourcesOf(src, state.cities?.ids ?? []);
+  const pairs = neighborPairs(world);
 
   for (let b = 0; b < count; b++) {
     if (people[b] <= 0 || r.ref <= 0) continue;
+    study(s, r, b, pairs.filter((p) => p.includes(b)).map(([x, y]) => (x === b ? y : x)));
     applyAlarm(s, r, b);
     fill(src, s, r, b, rich[b]);
     const at = b * SLOT_COUNT;
     const active = r.slots.slice(at, at + SLOT_COUNT).filter((id) => id >= 0);
     if (active.length === 0) continue;
     const share = sharesOf(s, b).research;
-    const speed = Math.sqrt(share / CALM_SHARES[1]) * clamp((people[b] / r.ref) ** 0.25, 0.5, 1.5);
-    state.funds[b] = q2(Math.max(0, state.funds[b] - people[b] * INCOME_PER_PERSON * 12 * share));
+    const effects = effectsOf(s, b);
+    // Наука стоит денег: доход растит и траты, и отдачу; без денег дело почти встаёт.
+    const cost = people[b] * INCOME_PER_PERSON * effects.income * 12 * share;
+    const paid = cost > 0 ? clamp(state.funds[b] / cost, 0, 1) : 1;
+    const speed =
+      Math.sqrt(share / CALM_SHARES[1]) *
+      clamp((people[b] / r.ref) ** 0.25, 0.5, 1.5) *
+      Math.sqrt(effects.income) *
+      effects.research *
+      (BROKE_SPEED + (1 - BROKE_SPEED) * paid);
+    state.funds[b] = q2(Math.max(0, state.funds[b] - cost));
     for (const id of active) {
       const i = b * TECH_COUNT + id;
       r.points[i] = q2(r.points[i] + (speed / active.length) * (1 + BONUS_MAX * rich[b][TECHS[id].direction]));
@@ -276,11 +341,15 @@ export function researchTick(tick: { kind: string }, src: ResearchSources): void
   humans.restore(state);
 }
 
-/** Развитие блоков 0-1: доля освоенных ступеней. Его читает оценка угроз. */
+/**
+ * Насколько рано блок замечает медленные изменения, 0 и выше: доля освоенных ступеней,
+ * а сильная наука видит надвигающееся ещё раньше. Читает оценка угроз.
+ */
 export function developmentOf(s: ThreatState, blockCount: number): number[] {
   return Array.from({ length: blockCount }, (_, b) => {
-    if (!s.research) return 0;
-    return s.research.done.slice(b * TECH_COUNT, (b + 1) * TECH_COUNT).filter((x) => x === 1).length / STEPS_ALL;
+    const r = s.research;
+    if (!r) return 0;
+    return depthOf(r, b) + (keen(r, b) ? KEEN_BONUS : 0);
   });
 }
 
