@@ -119,8 +119,7 @@ const FIELD_DRAIN = 1.5;
 const FIELD_COVER_LOSS = 0.7;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 const q2 = (x: number): number => {
-  const r = Math.round(x * 100) / 100;
-  return r === 0 ? 0 : r;
+  const r = Math.round(x * 10000) / 10000;  return r === 0 ? 0 : r;
 };
 
 /** Тип почвы по среднему климату: средняя температура (°C), средние осадки (мм в месяц), высота (м). */
