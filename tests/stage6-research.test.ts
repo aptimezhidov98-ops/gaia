@@ -144,3 +144,16 @@ test("сохранение не меняет ход, повреждённое н
   bad.research.slots[0] = 99;
   assert.equal(validateThreats(bad, 2), null);
 });
+import { costOf } from "../src/sim/research.ts";
+
+test("у хорошего соседа учиться дешевле, у остальных нет", () => {
+  const w = small();
+  researchTick(year, w.src);
+  const metals = id("металлы и ремесло");
+  const full = costOf(w.threats(), 0, metals);
+  w.learn(1, "металлы и ремесло");
+  w.threats().research!.ties = [0, 1, 0];
+  assert.equal(costOf(w.threats(), 0, metals), full);
+  w.threats().research!.ties = [0, 1, 0.5];
+  assert.equal(costOf(w.threats(), 0, metals), full * 0.75);
+});
