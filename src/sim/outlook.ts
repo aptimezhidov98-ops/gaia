@@ -88,8 +88,7 @@ function noticed(now: number[], usual: number[], limit: number): number[] {
   if (now[1] - usual[1] >= limit / 5) out.push(POLLUTION);
   if (usual[2] >= WATER_MIN && ((usual[2] - now[2]) / usual[2]) * 100 >= limit) out.push(WATER);
   if (usual[3] > 0 && ((usual[3] - now[3]) / usual[3]) * 100 >= limit / 5) out.push(SEA);
-  if (now[4] - usual[4] >= limit / 10) out.push(WARMING);
-  return out;
+  if (now[4] - usual[4] >= limit / 50) out.push(WARMING);  return out;
 }
 
 /** Сравнивает регионы с привычным, учит блоки и подвигает привычное. */
