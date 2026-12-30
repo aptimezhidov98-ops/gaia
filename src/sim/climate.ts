@@ -79,12 +79,10 @@ const T_MAX = 60;
 const ANOMALY_T_LIMIT = 40;
 
 const q = (x: number): number => {
-  const r = Math.round(x * 100) / 100;
-  return r === 0 ? 0 : r;
+  const r = Math.round(x * 1000000) / 1000000;  return r === 0 ? 0 : r;
 };
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
-const q4 = (x: number): number => Math.round(x * 10000) / 10000;
-
+const q4 = (x: number): number => Math.round(x * 1000000) / 1000000;
 /** Номер месяца (0-11) по игровому времени. */
 export function monthOfHours(hours: number): number {
   return Math.floor((hours % HOURS_PER_YEAR) / HOURS_PER_MONTH);
