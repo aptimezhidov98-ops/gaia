@@ -21,8 +21,7 @@ import { INCOME_PER_PERSON } from "./economy.ts";
 import { effectsOf } from "./effects.ts";
 import { isCoastal } from "./terrain.ts";
 import { worryOf } from "./outlook.ts";
-import { neighborPairs } from "./relations.ts";
-import { newResearch, SLOT_COUNT, TECH_COUNT, type ResearchState } from "./researchState.ts";
+import { neighborPairs, relationName } from "./relations.ts";import { newResearch, SLOT_COUNT, TECH_COUNT, type ResearchState } from "./researchState.ts";
 import {
   CALM_SHARES, knowledgeOf, MEMORY_YEARS, newThreats, noteEvent, SHARE_COUNT, sharesOf, STRONG_MIN,
   THREAT_COUNT, THREAT_NAMES, type ThreatState,
@@ -143,8 +142,14 @@ export function costOf(s: ThreatState, b: number, id: number): number {
   const base = t.epoch === 1 ? 1 + 0.5 * t.step : 1.5 + 0.5 * (t.step - before);
   const know = Math.max(0, ...t.guards.map((g) => knowledgeOf(s, b, g)));
   const unit = UNIT[s.research ? epochOf(s.research, b) : 1];
-  return unit * base * (1 - KNOW_CHEAPER * know);
-}
+  const ties = s.research?.ties ?? [];
+  let friend = false;
+  for (let k = 0; k + 2 < ties.length; k += 3) {
+    const other = ties[k] === b ? ties[k + 1] : ties[k + 1] === b ? ties[k] : -1;
+    // Что освоил хороший сосед, изучать на четверть дешевле.
+    if (other >= 0 && relationName(ties[k + 2]) === "хорошие" && s.research!.done[other * TECH_COUNT + id] === 1) friend = true;
+  }
+  return unit * base * (1 - KNOW_CHEAPER * know) * (friend ? 0.75 : 1);}
 
 /** Отдаёт одно место защите, которую требует тяжёлая беда. */
 function applyAlarm(s: ThreatState, r: ResearchState, b: number): void {
