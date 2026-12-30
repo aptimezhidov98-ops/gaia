@@ -12,6 +12,7 @@
 // Дамбы лежат вместе с исследованиями блоков и сохраняются с ними. Случайности нет. Числа временные.
 
 import { INCOME_PER_PERSON } from "./economy.ts";
+import { effectsOf } from "./effects.ts";
 import type { Humans } from "./humans.ts";
 import type { Hydrology } from "./hydrology.ts";
 import type { Ocean } from "./ocean.ts";
@@ -90,8 +91,7 @@ export function damsTick(tick: { kind: string }, src: DamSources): void {
     state.population.forEach((p, i) => {
       if (blockOf(i) === b) people += p;
     });
-    let allowance = people * INCOME_PER_PERSON * 12 * sharesOf(s, b).protection;
-    const pay = (cost: number): boolean => {
+    let allowance = people * INCOME_PER_PERSON * effectsOf(s, b).income * 12 * sharesOf(s, b).protection;    const pay = (cost: number): boolean => {
       if (cost > allowance || cost > state.funds[b]) return false;
       allowance -= cost;
       state.funds[b] = q2(state.funds[b] - cost);
