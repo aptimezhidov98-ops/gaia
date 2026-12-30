@@ -83,6 +83,7 @@ const q = (x: number): number => {
 };
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 const q4 = (x: number): number => Math.round(x * 1000000) / 1000000;
+const q2 = (x: number): number => Math.round(x * 100) / 100 || 0;
 /** Номер месяца (0-11) по игровому времени. */
 export function monthOfHours(hours: number): number {
   return Math.floor((hours % HOURS_PER_YEAR) / HOURS_PER_MONTH);
@@ -381,8 +382,8 @@ export class Climate {
     const normP = new Array<number>(size).fill(0);
     for (let i = 0; i < n; i++) {
       for (let m = 0; m < MONTHS_PER_YEAR; m++) {
-        normT[i * MONTHS_PER_YEAR + m] = q(clamp(zoneTemperature(this.g, i, m), T_MIN, T_MAX));
-        normH[i * MONTHS_PER_YEAR + m] = q(zoneHumidity(this.g, i, m));
+        normT[i * MONTHS_PER_YEAR + m] = q2(clamp(zoneTemperature(this.g, i, m), T_MIN, T_MAX));
+        normH[i * MONTHS_PER_YEAR + m] = q2(zoneHumidity(this.g, i, m));
       }
     }
     // Нормальные осадки: по норме влажности и рельефу (горы задерживают влагу).
@@ -395,8 +396,7 @@ export class Climate {
       }
       const wind = this.computeWind(t);
       const oro = this.orographicFactor(wind);
-      for (let i = 0; i < n; i++) normP[i * MONTHS_PER_YEAR + m] = q(precipitationFrom(h[i], t[i], oro[i]));
-    }
+      for (let i = 0; i < n; i++) normP[i * MONTHS_PER_YEAR + m] = q2(precipitationFrom(h[i], t[i], oro[i]));    }
     return {
       greenhouse: 0,
       greenhouseNorm: 0,
@@ -429,8 +429,7 @@ export class Climate {
     this.humidity = h;
     this.windEast = wind.east.map(q);
     this.windNorth = wind.north.map(q);
-    this.precipitation = t.map((tv, i) => q(precipitationFrom(h[i], tv, oro[i])));
-    this.cloudiness = new Array<number>(n).fill(CLOUDINESS_DEFAULT);
+    this.precipitation = t.map((tv, i) => q2(precipitationFrom(h[i], tv, oro[i])));    this.cloudiness = new Array<number>(n).fill(CLOUDINESS_DEFAULT);
     this.pressure = new Array<number>(n).fill(PRESSURE_DEFAULT);
   }
 
