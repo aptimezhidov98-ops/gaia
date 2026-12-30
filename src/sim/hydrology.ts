@@ -358,8 +358,9 @@ export class Hydrology {
 
     for (let i = 0; i < this.n; i++) {
       if (!this.isLand[i]) continue;
-      const melt = Math.min(st.ice[i], ICE_MELT_K * st.iceHeat[i]);
-      st.ice[i] -= melt;
+      // Толстый ледяной щит на слабое тепло отвечает медленно, тонкий лёд тает как раньше.
+      const slow = st.ice[i] >= ICE_CAP / 2 ? Math.min(1, st.iceHeat[i] / 40) : 1;
+      const melt = Math.min(st.ice[i], ICE_MELT_K * st.iceHeat[i] * slow);      st.ice[i] -= melt;
       st.iceMelted[i] = q2(melt);
       st.meltFlow[i] = q2(melt / MONTHS_PER_YEAR);
       // Снег, который не растаял за весь год, становится льдом.
