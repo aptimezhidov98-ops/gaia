@@ -21,7 +21,7 @@ import { Vegetation, validateVegetationState, type VegetationState } from "./veg
 import { createWorld, DEFAULT_SETTINGS, type World, type WorldSettings } from "./world.ts";
 
 /** Номер версии формата. Растёт, когда формат сохранения меняется. */
-export const SAVE_FORMAT_VERSION = 19;export const MIN_SUPPORTED_VERSION = 1;export interface SaveData {
+export const SAVE_FORMAT_VERSION = 20;export const MIN_SUPPORTED_VERSION = 1;export interface SaveData {
   version: number;
   /** Начальное число случайности партии. */
   seed: number;
