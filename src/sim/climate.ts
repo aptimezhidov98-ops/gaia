@@ -5,13 +5,15 @@
 // для каждого из 12 месяцев. Реальное состояние месяца = норма + «отклонение».
 // Отклонение каждый месяц делится с соседями (ветер сносит его по ветру),
 // затухает и подпитывается воздействиями (парниковые газы, солнечная активность,
-// позже вулканы и рычаги игрока). Поэтому изменение в одной ячейке расходится
+// течения, позже вулканы и рычаги игрока). Поэтому изменение в одной ячейке расходится
 // по соседним, а без воздействий планета остаётся у своей нормы и не «ползёт».
 // Раз в год норма медленно сдвигается к тому, что было на самом деле (климат
-// как среднее за годы).
+// как среднее за годы). Та часть воздействия, которая уже вошла в норму, второй раз
+// не подпитывает отклонение: постоянный толчок сдвигает климат на свою величину и не
+// копится дальше, а после снятия толчка климат возвращается.
 //
 // Случайности здесь нет: одно и то же начало даёт один и тот же результат.
-// Все хранимые числа округляются до сотых, чтобы сохранение и загрузка
+// Все хранимые числа округляются, чтобы сохранение и загрузка
 // не меняли ход мира ни на единицу.
 
 import type { Cell } from "./grid.ts";
@@ -43,6 +45,12 @@ export interface ClimateState {
   recT: number[];
   recH: number[];
   recP: number[];
+  /** Часть местных воздействий, уже «заложенная» в климат, по ячейкам. */
+  localNormT: number[];
+  localNormH: number[];
+  /** Сумма местных воздействий за месяцы текущего года, по ячейкам. */
+  localSumT: number[];
+  localSumH: number[];
 }
 
 // ---------- Временные значения, уточняются на прототипе ----------
@@ -79,7 +87,8 @@ const T_MAX = 60;
 const ANOMALY_T_LIMIT = 40;
 
 const q = (x: number): number => {
-  const r = Math.round(x * 1000000) / 1000000;  return r === 0 ? 0 : r;
+  const r = Math.round(x * 1000000) / 1000000;
+  return r === 0 ? 0 : r;
 };
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 const q4 = (x: number): number => Math.round(x * 1000000) / 1000000;
@@ -229,8 +238,8 @@ export class Climate {
   pressure: number[] = [];
 
   /**
-   * Местные воздействия на отклонение (°C и доля влажности за месяц, держатся, пока заданы).
-   * Заполняет модуль воздействий (вулканы, рычаги игрока), сейчас нули. В сохранение не входят.
+   * Местные воздействия (°C и доля влажности, держатся, пока заданы). Заполняют океан,
+   * позже вулканы и рычаги игрока. Сами значения в сохранение не входят.
    */
   localForcingT: number[];
   localForcingH: number[];
@@ -276,7 +285,8 @@ export class Climate {
 
   /** Меняет парниковые газы (выбросы человечества, пожары, вулканы, рычаг игрока). */
   addGreenhouse(amount: number): void {
-    this.st.greenhouse = q4(clamp(this.st.greenhouse + amount, GREENHOUSE_RANGE[0], GREENHOUSE_RANGE[1]));  }
+    this.st.greenhouse = q4(clamp(this.st.greenhouse + amount, GREENHOUSE_RANGE[0], GREENHOUSE_RANGE[1]));
+  }
 
   setSolar(value: number): void {
     this.st.solar = q(clamp(value, SOLAR_RANGE[0], SOLAR_RANGE[1]));
@@ -317,8 +327,18 @@ export class Climate {
       GREENHOUSE_TEMP_PER_UNIT * (this.st.greenhouse - this.st.greenhouseNorm) +
       SOLAR_TEMP_PER_UNIT * (this.st.solar - this.st.solarNorm);
 
-    const nextT = this.mix(this.st.anomalyT, wind, MIX_T, WIND_ADV_T, DECAY_T, globalT, this.localForcingT);
-    const nextH = this.mix(this.st.anomalyH, wind, MIX_H, WIND_ADV_H, DECAY_H, 0, this.localForcingH);
+    // Отклонение подпитывает только та часть местного воздействия, которой в норме ещё нет.
+    const forceT = new Array<number>(n);
+    const forceH = new Array<number>(n);
+    for (let i = 0; i < n; i++) {
+      forceT[i] = this.localForcingT[i] - this.st.localNormT[i];
+      forceH[i] = this.localForcingH[i] - this.st.localNormH[i];
+      this.st.localSumT[i] = q(this.st.localSumT[i] + this.localForcingT[i]);
+      this.st.localSumH[i] = q(this.st.localSumH[i] + this.localForcingH[i]);
+    }
+
+    const nextT = this.mix(this.st.anomalyT, wind, MIX_T, WIND_ADV_T, DECAY_T, globalT, forceT);
+    const nextH = this.mix(this.st.anomalyH, wind, MIX_H, WIND_ADV_H, DECAY_H, 0, forceH);
     for (let i = 0; i < n; i++) {
       this.st.anomalyT[i] = q(clamp(nextT[i], -ANOMALY_T_LIMIT, ANOMALY_T_LIMIT));
       this.st.anomalyH[i] = q(clamp(nextH[i], -1, 1));
@@ -344,6 +364,13 @@ export class Climate {
           this.st.anomalyH[i] = q(this.st.anomalyH[i] - (this.st.normH[idx] - oldH));
         }
       }
+      // Местные воздействия входят в норму с той же скоростью, что и сама норма.
+      const meanT = this.st.localSumT[i] / MONTHS_PER_YEAR;
+      const meanH = this.st.localSumH[i] / MONTHS_PER_YEAR;
+      this.st.localNormT[i] = q(this.st.localNormT[i] + (meanT - this.st.localNormT[i]) * CLIMATE_INERTIA);
+      this.st.localNormH[i] = q(this.st.localNormH[i] + (meanH - this.st.localNormH[i]) * CLIMATE_INERTIA);
+      this.st.localSumT[i] = 0;
+      this.st.localSumH[i] = 0;
     }
     this.st.greenhouseNorm = q4(
       this.st.greenhouseNorm + (this.st.greenhouse - this.st.greenhouseNorm) * CLIMATE_INERTIA,
@@ -371,6 +398,10 @@ export class Climate {
       recT: [...s.recT],
       recH: [...s.recH],
       recP: [...s.recP],
+      localNormT: [...s.localNormT],
+      localNormH: [...s.localNormH],
+      localSumT: [...s.localSumT],
+      localSumH: [...s.localSumH],
     };
   }
 
@@ -396,7 +427,8 @@ export class Climate {
       }
       const wind = this.computeWind(t);
       const oro = this.orographicFactor(wind);
-      for (let i = 0; i < n; i++) normP[i * MONTHS_PER_YEAR + m] = q2(precipitationFrom(h[i], t[i], oro[i]));    }
+      for (let i = 0; i < n; i++) normP[i * MONTHS_PER_YEAR + m] = q2(precipitationFrom(h[i], t[i], oro[i]));
+    }
     return {
       greenhouse: 0,
       greenhouseNorm: 0,
@@ -410,6 +442,10 @@ export class Climate {
       recT: [...normT],
       recH: [...normH],
       recP: [...normP],
+      localNormT: new Array<number>(n).fill(0),
+      localNormH: new Array<number>(n).fill(0),
+      localSumT: new Array<number>(n).fill(0),
+      localSumH: new Array<number>(n).fill(0),
     };
   }
 
@@ -429,7 +465,8 @@ export class Climate {
     this.humidity = h;
     this.windEast = wind.east.map(q);
     this.windNorth = wind.north.map(q);
-    this.precipitation = t.map((tv, i) => q2(precipitationFrom(h[i], tv, oro[i])));    this.cloudiness = new Array<number>(n).fill(CLOUDINESS_DEFAULT);
+    this.precipitation = t.map((tv, i) => q2(precipitationFrom(h[i], tv, oro[i])));
+    this.cloudiness = new Array<number>(n).fill(CLOUDINESS_DEFAULT);
     this.pressure = new Array<number>(n).fill(PRESSURE_DEFAULT);
   }
 
@@ -529,6 +566,11 @@ export function validateClimateState(raw: unknown, cellCount: number): ClimateSt
   for (const key of ["normT", "normH", "normP", "recT", "recH", "recP"] as const) {
     if (!isNumArray(r[key], size)) return null;
   }
+  // Этих чисел нет в сохранениях до версии 20: тогда они нулевые.
+  for (const key of ["localNormT", "localNormH", "localSumT", "localSumH"] as const) {
+    if (r[key] !== undefined && !isNumArray(r[key], cellCount)) return null;
+  }
+  const local = (x: unknown): number[] => (x === undefined ? new Array<number>(cellCount).fill(0) : [...(x as number[])]);
   return {
     greenhouse: r.greenhouse as number,
     greenhouseNorm: r.greenhouseNorm as number,
@@ -542,5 +584,9 @@ export function validateClimateState(raw: unknown, cellCount: number): ClimateSt
     recT: [...(r.recT as number[])],
     recH: [...(r.recH as number[])],
     recP: [...(r.recP as number[])],
+    localNormT: local(r.localNormT),
+    localNormH: local(r.localNormH),
+    localSumT: local(r.localSumT),
+    localSumH: local(r.localSumH),
   };
 }
