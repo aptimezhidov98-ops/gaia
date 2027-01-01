@@ -344,8 +344,7 @@ export class Hydrology {
    * Вызывать после climate.restore и geology.restore.
    */
   restore(saved: HydrologyState | undefined): void {
-    this.rebuildRouting();
-    this.st = saved ? this.copyState(saved) : this.spinUp();
+    this.refreshRoutingIfTerrainChanged();    this.st = saved ? this.copyState(saved) : this.spinUp();
   }
 
   // ---------- внутреннее ----------
