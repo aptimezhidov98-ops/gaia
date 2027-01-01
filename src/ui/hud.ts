@@ -68,6 +68,7 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   messageLine.style.display = "none";
 
   const bottom = el("div", "position:absolute;left:8px;right:8px;bottom:8px;", root);
+  bottom.id = "gaia-bottom";
   const info = el("div", `${panel}font-size:14px;line-height:1.4;margin-bottom:6px;`, bottom);
   info.style.display = "none";
 
