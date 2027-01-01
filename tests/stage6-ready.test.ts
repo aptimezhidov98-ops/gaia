@@ -14,16 +14,12 @@ import { Animals } from "../src/sim/animals.ts";
 import { Humans } from "../src/sim/humans.ts";
 import { LandUse, WILD } from "../src/sim/landUse.ts";
 import { Nature } from "../src/sim/nature.ts";
-import { societyTick } from "../src/sim/society.ts";
-import { updateCities } from "../src/sim/cities.ts";
-import { economyTick } from "../src/sim/economy.ts";
 import { effectsOf } from "../src/sim/effects.ts";
-import { damsOf, damsTick, withCoastDams, withRiverDams } from "../src/sim/dams.ts";
-import { borderOf, relationsTick } from "../src/sim/relations.ts";
-import { developmentOf, epochOf, researchTick, TECHS } from "../src/sim/research.ts";
+import { damsOf } from "../src/sim/dams.ts";
+import { epochOf, TECHS } from "../src/sim/research.ts";
 import { TECH_COUNT } from "../src/sim/researchState.ts";
-import { outlookTick } from "../src/sim/outlook.ts";
 import { sharesOf } from "../src/sim/threats.ts";
+import { stepWorld } from "../src/sim/step.ts";
 
 const SEED = 1;
 const YEARS = 1500;
@@ -33,7 +29,7 @@ const FORKS = [
   ["уголь и нефть", "гидро- и ветроэнергия"],
 ];
 
-/** Мир собирается и считается в том же порядке, что и в игре (src/main.ts). */
+/** Мир собирается так же, как в игре (src/main.ts), и считается тем же кодом (src/sim/step.ts). */
 function setup() {
   const world = createWorld(DEFAULT_SETTINGS);
   const clock = new GameClock();
@@ -55,27 +51,10 @@ function setup() {
   soils.setFieldSource(landUse);
   const effects = (block: number) => effectsOf(humans.threatState(), block);
   const nature = new Nature({ world, climate, water: hydrology, soils, vegetation, animals, geology, humans, landUse, effects });
+  const parts = { world, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals, humans, landUse, nature, effects };
 
   const year = (): void => {
-    for (const tick of clock.advanceHours(HOURS_PER_YEAR)) {
-      climate.onTick(tick);
-      withCoastDams(tick, ocean, humans.threatState(), () => ocean.onTick(tick));
-      geology.onTick(tick);
-      withRiverDams(tick, hydrology, humans.threatState(), () => hydrology.onTick(tick));
-      vegetation.onTick(tick);
-      microbes.onTick(tick);
-      animals.onTick(tick);
-      soils.onTick(tick, hydrology);
-      nature.onTick(tick);
-      const border = tick.kind === "year" ? borderOf(world, humans, SEED) : undefined;
-      societyTick(tick, { world, humans, nature, landUse, soils, effects, border });
-      updateCities(tick, humans);
-      outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState(), developmentOf(humans.threatState(), world.blocks.length));
-      researchTick(tick, { world, humans, water: hydrology, soils, geology, vegetation });
-      relationsTick(tick, { world, humans, nature, seed: SEED }, border);
-      damsTick(tick, { world, humans, water: hydrology, ocean });
-      economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation, effects });
-    }
+    for (const tick of clock.advanceHours(HOURS_PER_YEAR)) stepWorld(tick, parts, SEED);
   };
 
   const meanTemp = (): number => world.cells.reduce((sum, _, i) => sum + climate.temperature[i], 0) / world.cells.length;
