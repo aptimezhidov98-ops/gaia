@@ -119,6 +119,21 @@ export function doLoad(
   landUse?.restore(data.landUse);
   // Показатели природы последними: они читают всё остальное.
   nature?.restore(data.nature);
-  const note = filled.length ? " Недостающие поля заполнены по умолчанию." : "";
+  // Части мира, которых нет в сохранении, игра только что построила заново: об этом надо сказать.
+  const parts: [unknown, unknown][] = [
+    [climate, data.climate],
+    [ocean, data.ocean],
+    [geology, data.geology],
+    [hydrology, data.hydrology],
+    [soils, data.soils],
+    [vegetation, data.vegetation],
+    [microbes, data.microbes],
+    [animals, data.animals],
+    [humans, data.humans],
+    [landUse, data.landUse],
+    [nature, data.nature],
+  ];
+  const incomplete = filled.length > 0 || parts.some(([live, saved]) => live !== undefined && saved === undefined);
+  const note = incomplete ? " Внимание: сохранение неполное, недостающие поля заполнены по умолчанию." : "";
   return { message: `Загружено (${describe(data.clock.hours)}).${note}`, seed: data.seed };
 }
