@@ -18,6 +18,7 @@
 import type { Cell } from "./grid.ts";
 import type { Terrain } from "./terrain.ts";
 import { HOURS_PER_YEAR, type Tick } from "./clock.ts";
+import { Events, type EventsState } from "./events.ts";
 
 export type ZoneKind = "volcanic" | "fault" | "slope";
 
@@ -35,6 +36,7 @@ export interface GeologyState {
   reserve: number[];
   /** Сколько записей календаря медленных перемен уже применено (по порядку). */
   calendarApplied: number;
+  events?: EventsState;
 }
 
 // ---------- временные значения (уточняются на прототипе) ----------
@@ -184,6 +186,7 @@ export class Geology {
   /** Для каждой записи календаря: ячейки области и вес (1 в центре, 0 на краю). Только суша. */
   private readonly calendarCells: [number, number][][];
   private st: GeologyState;
+  readonly events: Events;
 
   /** Без saved: новый мир. С saved: продолжение сохранённой партии (рельеф календаря возвращается на место). */
   constructor(input: GeologyInput, saved?: GeologyState) {
@@ -197,6 +200,8 @@ export class Geology {
     this.zones = new Array<ZoneKind | null>(this.n).fill(null);
     this.rates = new Array<number>(this.n).fill(0);
     this.buildZones();
+    this.events = new Events(input.cells, this, 1);
+    this.events.restore(saved?.events);
 
     this.calendarCells = CALENDAR.map((entry) => {
       const v = toVec(entry.lat, entry.lon);
@@ -238,8 +243,8 @@ export class Geology {
 
   /** Копия состояния для сохранения. */
   getState(): GeologyState {
-    return this.copyState(this.st);
-  }
+    const events = this.events.getState();
+    return { ...this.copyState(this.st), ...(events.month > 0 ? { events } : {}) };  }
 
   // ---------- воздействия (события, игрок, человечество) ----------
 
@@ -294,6 +299,7 @@ export class Geology {
   restore(saved: GeologyState | undefined): void {
     this.resetTerrain();
     this.st = saved ? this.copyState(saved) : this.initialState();
+    this.events.restore(saved?.events);
     this.normalizeState();
     this.applyCalendarUpTo(this.st.calendarApplied);
   }
@@ -401,5 +407,5 @@ export function validateGeologyState(raw: unknown, cellCount: number): GeologySt
   if (!isNumArray(r.reserve, cellCount, 0, RESERVE_CAP)) return null;
   if (!isNum(r.calendarApplied) || !Number.isInteger(r.calendarApplied)) return null;
   if (r.calendarApplied < 0 || r.calendarApplied > CALENDAR_LENGTH) return null;
-  return { accumulator: r.accumulator, reserve: r.reserve, calendarApplied: r.calendarApplied };
-}
+  const events = r.events as EventsState | undefined;
+  return { accumulator: r.accumulator, reserve: r.reserve, calendarApplied: r.calendarApplied, ...(events ? { events } : {}) };
