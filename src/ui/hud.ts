@@ -74,8 +74,12 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   info.style.display = "none";
   const close = el("button", BUTTON_CSS + "position:sticky;top:0;display:block;width:100%;padding:8px;margin-bottom:4px;background:#2f6fb0;", info);
   close.textContent = "✕ Закрыть";
-  close.addEventListener("click", () => handlers.onCloseInfo());
-
+  let closePressed = false;
+  close.addEventListener("pointerdown", () => { closePressed = true; });
+  close.addEventListener("click", () => {
+    if (closePressed) handlers.onCloseInfo();
+    closePressed = false;
+  });
   // Выбор группы животных: виден только в слое «Животные».
   const groupBar = el("div", "display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px;", bottom);
   const groupButtons: HTMLElement[] = [];
