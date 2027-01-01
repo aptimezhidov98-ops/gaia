@@ -100,6 +100,9 @@ const hud = createHud(root, {
     globe?.setIndicator(value);
     hud.setIndicator(value);
   },
+    onCloseInfo() {
+    globe?.select(null);
+  },
   onSave() {
     hud.setMessage(
       doSave(
