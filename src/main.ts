@@ -1,10 +1,9 @@
 // Точка входа веб-версии: собирает мир, часы, климат, глобус и панель.
 import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
-import { economyTick } from "./sim/economy.ts";
 import { effectsOf } from "./sim/effects.ts";
-import { damLines, damsTick, withCoastDams, withRiverDams } from "./sim/dams.ts";
+import { damLines } from "./sim/dams.ts";
 import { DamMarks } from "./render/damMarks.ts";
-import { borderOf, relationsLine, relationsTick } from "./sim/relations.ts";
+import { relationsLine } from "./sim/relations.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Animals } from "./sim/animals.ts";
 import { GROUPS, GROUP_COUNT } from "./sim/animalsData.ts";
@@ -18,14 +17,13 @@ import { Nature } from "./sim/nature.ts";
 import { Ocean } from "./sim/ocean.ts";
 import { Rng } from "./sim/random.ts";
 import { Soils, soilName } from "./sim/soils.ts";
-import { societyTick } from "./sim/society.ts";
+import { stepWorld } from "./sim/step.ts";
 import { Vegetation } from "./sim/vegetation.ts";
 import { Globe } from "./render/globe.ts";
 import { CityDots } from "./render/cityDots.ts";
-import { cityLabel, updateCities } from "./sim/cities.ts";
+import { cityLabel } from "./sim/cities.ts";
 import type { Layer } from "./render/palette.ts";
-import { developmentOf, researchLine, researchTick } from "./sim/research.ts";
-import { outlookTick } from "./sim/outlook.ts";
+import { researchLine } from "./sim/research.ts";
 import { createHud } from "./ui/hud.ts";
 import { createBrowserStorage } from "./ui/browserStorage.ts";
 import { doLoad, doSave } from "./ui/saveLoad.ts";
@@ -69,6 +67,8 @@ soils.setFieldSource(landUse);
 const effects = (block: number) => effectsOf(humans.threatState(), block);
 // Показатели природы для людей последними: они только читают всё остальное.
 const nature = new Nature({ world, climate, water: hydrology, soils, vegetation, animals, geology, humans, landUse, effects });
+/** Всё, что считается на каждом тике (порядок расчёта в sim/step.ts). */
+const parts = { world, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals, humans, landUse, nature, effects };
 let seed = INITIAL_SEED;
 const rng = new Rng(seed);
 const storage = createBrowserStorage();
@@ -280,34 +280,7 @@ try {
     (dt) => {
       let climateChanged = false;
       for (const tick of clock.advance(dt)) {
-        climate.onTick(tick);
-        // Океан с учётом береговых дамб.
-        withCoastDams(tick, ocean, humans.threatState(), () => ocean.onTick(tick));
-        geology.onTick(tick);
-        // Вода после геологии: календарь мог поменять рельеф в этот же год. Плотины держат свой запас.
-        withRiverDams(tick, hydrology, humans.threatState(), () => hydrology.onTick(tick));
-        // Растительность после воды: читает климат года, воду, почвы и землепользование.
-        vegetation.onTick(tick);
-        // Микробы после растительности: читают покров этого года и загрязнение почв.
-        microbes.onTick(tick);
-        // Животные после микробов: читают растения, планктон этого года и землепользование.
-        animals.onTick(tick);
-        // Почвы после микробов: смыв читает сток этого года, стадию покрова и долю полей, восстановление вклад микробов.
-        soils.onTick(tick, hydrology);
-        // Показатели природы после всех: собирают урожай и считают воду этого месяца.
-        nature.onTick(tick);
-        // Раз в год люди растут, убывают и переселяются, а земля меняется вслед за ними.
-        // Граница блоков на этот год: от отношений зависит переселение через неё.
-        const border = tick.kind === "year" ? borderOf(world, humans, seed) : undefined;
-        societyTick(tick, { world, humans, nature, landUse, soils, effects, border });
-        updateCities(tick, humans);
-        outlookTick(tick, { world, humans, climate, soils, water: hydrology }, humans.threatState(), developmentOf(humans.threatState(), world.blocks.length));
-        researchTick(tick, { world, humans, water: hydrology, soils, geology, vegetation });
-        // Соседи после исследований: помощь и изменение отношений.
-        relationsTick(tick, { world, humans, nature, seed }, border);
-        // Дамбы после исследований: строят и чинят из доли на защиту.
-        damsTick(tick, { world, humans, water: hydrology, ocean });
-        economyTick(tick, { world, humans, landUse, soils, water: hydrology, geology, climate, vegetation, effects });
+        stepWorld(tick, parts, seed);
         if (tick.kind === "month") climateChanged = true;
       }
       if (climateChanged) {
