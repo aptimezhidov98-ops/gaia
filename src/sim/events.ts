@@ -87,8 +87,7 @@ export class Events {
   }
 
   /** Прошёл месяц. Возвращает новые события. */
-  stepMonth(): GameEvent[] {
-    this.st.month += 1;
+  stepMonth(snow: (cell: number) => boolean = this.hasSnow): GameEvent[] {    this.st.month += 1;
     const year = Math.floor(this.st.month / 12);
     const happened: GameEvent[] = [];
     SOURCES.forEach((source, k) => {
@@ -103,8 +102,7 @@ export class Events {
       const kind: EventKind =
         source.zone === "volcanic" ? "eruption"
         : source.zone === "fault" ? "quake"
-        : this.hasSnow(cell) ? "avalanche" : "landslide";
-      const event: GameEvent = { id: this.st.nextId++, kind, cell, strength, year };
+        : snow(cell) ? "avalanche" : "landslide";      const event: GameEvent = { id: this.st.nextId++, kind, cell, strength, year };
       this.record(event);
       happened.push(event);
     });
