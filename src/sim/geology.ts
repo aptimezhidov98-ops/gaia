@@ -409,3 +409,4 @@ export function validateGeologyState(raw: unknown, cellCount: number): GeologySt
   if (r.calendarApplied < 0 || r.calendarApplied > CALENDAR_LENGTH) return null;
   const events = r.events as EventsState | undefined;
   return { accumulator: r.accumulator, reserve: r.reserve, calendarApplied: r.calendarApplied, ...(events ? { events } : {}) };
+}
