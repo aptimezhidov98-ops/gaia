@@ -62,16 +62,49 @@ export function coolByAsh(
   }
 }
 
-/**
- * Ячейки, где оползень сейчас держит реку («Гидрология», п. 3). Сила 1..10 это столько же лет,
- * потом вода прорывает завал.
- */
-export function riverBlocks(events: readonly GameEvent[], month: number): Set<number> {
-  const out = new Set<number>();
-  for (const e of events) {
-    if (e.kind !== "landslide" || e.month === undefined) continue;
-    const age = month - e.month;
-    if (age >= 0 && age < e.strength * 12) out.add(e.cell);
+// ---------- завал на реке («Гидрология», п. 3) ----------
+
+interface Traces {
+  tracesOf(cell: number): readonly { kind: string; strength: number; year: number }[];
+  year: number;
+}
+
+/** Ячейки, где оползень сейчас держит реку: столько лет, какова его сила. Потом вода прорывает завал. */
+export function riverBlocks(events: Traces, cellCount: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < cellCount; i++) {
+    const held = events.tracesOf(i).some((t) => t.kind === "landslide" && events.year - t.year < t.strength);
+    if (held) out.push(i);
   }
   return out;
+}
+
+/** Внутренние числа гидрологии, которые завал временно меняет. Те же пороги, что в hydrology.ts. */
+interface Routed {
+  dir: number[];
+  st: { flowAvg: number[]; river: number[] };
+}
+const RIVER_OFF = 70;
+/** Во столько раз быстрее обычного пересыхает река ниже завала, чтобы это было видно. */
+const DRY_FASTER = 5;
+
+/** Месяц воды с завалами: перекрытая ячейка никуда не отдаёт воду, над завалом копится озеро. */
+export function withRiverBlocks(hydrology: object, blocked: readonly number[], step: () => void): void {
+  const h = hydrology as unknown as Routed;
+  const saved = blocked.map((b) => h.dir[b]);
+  const below = new Set<number>();
+  for (const b of blocked) {
+    for (let c = h.dir[b]; c >= 0 && !below.has(c); c = h.dir[c]) below.add(c);
+  }
+  const before = new Map([...below].map((c) => [c, h.st.flowAvg[c]]));
+  for (const b of blocked) h.dir[b] = -1;
+  step();
+  blocked.forEach((b, k) => (h.dir[b] = saved[k]));
+  for (const [c, old] of before) {
+    const now = h.st.flowAvg[c];
+    if (now >= old) continue;
+    const dried = Math.round(Math.max(0, old + DRY_FASTER * (now - old)) * 100) / 100;
+    h.st.flowAvg[c] = dried;
+    if (dried < RIVER_OFF) h.st.river[c] = 0;
+  }
 }
