@@ -23,6 +23,7 @@ export interface GameEvent {
   /** Общая шкала 1..10. */
   strength: number;
   year: number;
+  month?: number;
 }
 
 export interface Trace {
@@ -86,6 +87,9 @@ export class Events {
     return this.st.recent;
   }
   
+    get month(): number {
+    return this.st.month;
+    }
   get year(): number {
     return Math.floor(this.st.month / 12);
   }
@@ -106,7 +110,7 @@ export class Events {
       const kind: EventKind =
         source.zone === "volcanic" ? "eruption"
         : source.zone === "fault" ? "quake"
-        : snow(cell) ? "avalanche" : "landslide";      const event: GameEvent = { id: this.st.nextId++, kind, cell, strength, year };
+        : snow(cell) ? "avalanche" : "landslide";      const event: GameEvent = { id: this.st.nextId++, kind, cell, strength, year, month: this.st.month };
       this.record(event);
       happened.push(event);
     });
