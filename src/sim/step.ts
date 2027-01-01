@@ -1,7 +1,6 @@
 // Один порядок расчёта мира за тик. Им пользуются и игра (src/main.ts), и проверки на всём мире,
 // поэтому они не могут разойтись. Порядок вызовов менять только здесь.
-import { applyEvents } from "./aftermath.ts";
-import type { Animals } from "./animals.ts";
+import { applyEvents, coolByAsh } from "./aftermath.ts";import type { Animals } from "./animals.ts";
 import { updateCities } from "./cities.ts";
 import type { Climate } from "./climate.ts";
 import type { Tick } from "./clock.ts";
@@ -41,6 +40,7 @@ export interface WorldParts {
 
 export function stepWorld(tick: Tick, parts: WorldParts, seed: number): void {
   const { world, climate, ocean, geology, hydrology, soils, vegetation, microbes, animals, humans, landUse, nature, effects } = parts;
+    if (tick.kind === "month") coolByAsh(geology.events.recent, geology.events.month, world.cells, ocean.forcingT, climate.localForcingT);
   climate.onTick(tick);
   // Океан с учётом береговых дамб.
   withCoastDams(tick, ocean, humans.threatState(), () => ocean.onTick(tick));
@@ -48,7 +48,7 @@ export function stepWorld(tick: Tick, parts: WorldParts, seed: number): void {
   // Вода после геологии: календарь мог поменять рельеф в этот же год. Плотины держат свой запас.
   withRiverDams(tick, hydrology, humans.threatState(), () => hydrology.onTick(tick));
   if (tick.kind === "month") {
-    applyEvents(geology.events.stepMonth((cell) => hydrology.snowOf(cell) > 0), world.cells, vegetation);
+    applyEvents(geology.events.stepMonth((cell) => hydrology.snowOf(cell) > 0), world.cells, vegetation, climate );
   }  // Растительность после воды: читает климат года, воду, почвы и землепользование.
   vegetation.onTick(tick);
   // Микробы после растительности: читают покров этого года и загрязнение почв.
