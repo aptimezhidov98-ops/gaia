@@ -1,5 +1,6 @@
 // Один порядок расчёта мира за тик. Им пользуются и игра (src/main.ts), и проверки на всём мире,
 // поэтому они не могут разойтись. Порядок вызовов менять только здесь.
+import { applyEvents } from "./aftermath.ts";
 import type { Animals } from "./animals.ts";
 import { updateCities } from "./cities.ts";
 import type { Climate } from "./climate.ts";
@@ -46,8 +47,9 @@ export function stepWorld(tick: Tick, parts: WorldParts, seed: number): void {
   geology.onTick(tick);
   // Вода после геологии: календарь мог поменять рельеф в этот же год. Плотины держат свой запас.
   withRiverDams(tick, hydrology, humans.threatState(), () => hydrology.onTick(tick));
-    if (tick.kind === "month") geology.events.stepMonth((cell) => hydrology.snowOf(cell) > 0);
-  // Растительность после воды: читает климат года, воду, почвы и землепользование.
+  if (tick.kind === "month") {
+    applyEvents(geology.events.stepMonth((cell) => hydrology.snowOf(cell) > 0), world.cells, vegetation);
+  }  // Растительность после воды: читает климат года, воду, почвы и землепользование.
   vegetation.onTick(tick);
   // Микробы после растительности: читают покров этого года и загрязнение почв.
   microbes.onTick(tick);
