@@ -85,7 +85,11 @@ export class Events {
   get recent(): readonly GameEvent[] {
     return this.st.recent;
   }
-
+  
+  get year(): number {
+    return Math.floor(this.st.month / 12);
+  }
+  
   /** Прошёл месяц. Возвращает новые события. */
   stepMonth(snow: (cell: number) => boolean = this.hasSnow): GameEvent[] {    this.st.month += 1;
     const year = Math.floor(this.st.month / 12);
