@@ -61,8 +61,11 @@ export class EventMarks {
     this.line.style.cssText =
       "display:none;width:100%;margin-bottom:6px;padding:10px 12px;border:0;border-radius:10px;" +
       "font-size:14px;text-align:left;color:#ffe35a;background:rgba(8,12,22,0.86);";
+    let pressed = false;
+    this.line.addEventListener("pointerdown", () => { pressed = true; });
     this.line.addEventListener("click", () => {
-      if (this.shown) onTap(this.shown.cell);
+      if (pressed && this.shown) onTap(this.shown.cell);
+      pressed = false;
     });
     document.getElementById("gaia-bottom")?.prepend(this.line);
     this.update();
