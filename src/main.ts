@@ -3,6 +3,7 @@ import { createWorld, DEFAULT_SETTINGS } from "./sim/world.ts";
 import { effectsOf } from "./sim/effects.ts";
 import { damLines } from "./sim/dams.ts";
 import { DamMarks } from "./render/damMarks.ts";
+import { EventMarks, traceLines } from "./render/eventMarks.ts";
 import { relationsLine } from "./sim/relations.ts";
 import { GameClock, modeOf, type Speed } from "./sim/clock.ts";
 import { Animals } from "./sim/animals.ts";
@@ -241,6 +242,7 @@ function showCell(cellId: number | null): void {
     ...(zone === null
       ? []
       : [`зона: ${zoneName(zone)} · накопитель ${Math.round(geology.accumulatorOf(cellId) * 100)}%`]),
+        ...traceLines(geology.events, cellId),
     ...(t.landShare > 0 ? [`запас недр ${Math.round(geology.reserveOf(cellId))}`] : []),
     ...(t.landShare > 0
       ? [
@@ -301,6 +303,7 @@ try {
   );
   globe.addOverlay(new CityDots(world, humans));
   globe.addOverlay(new DamMarks(world, humans));
+  globe.addOverlay(new EventMarks(world, geology.events, (cell) => globe?.focus(cell)));
 } catch {
   root.textContent = "Не удалось запустить глобус: браузер не поддерживает WebGL.";
 }
