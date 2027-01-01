@@ -15,6 +15,7 @@
 // Своего состояния нет: всё берётся из людей, земли и показателей, которые уже сохраняются.
 // Случайности нет. Числа временные, уточняются на прототипе.
 
+import { HOURS_PER_YEAR } from "./clock.ts";
 import type { Humans } from "./humans.ts";
 import { CATEGORY_COUNT, CITY, FIELD, FORESTRY, LandUse, PASTURE, WILD } from "./landUse.ts";
 import { SHORTAGE, type Nature } from "./nature.ts";
@@ -63,6 +64,17 @@ const q3 = (x: number): number => {
   return r === 0 ? 0 : r;
 };
 
+/**
+ * Целое число людей из дробного прироста или убыли. Доля человека не теряется: в одни годы
+ * добавляется один человек, в другие нет, и в среднем выходит ровно нужное. Поэтому растут и
+ * совсем маленькие группы. Случайности нет: всё зависит только от года и номера ячейки.
+ */
+export function wholePeople(change: number, year: number, cell: number): number {
+  const whole = Math.floor(change);
+  const phase = (year * 0.6180339887498949 + cell * 0.7548776662466927) % 1;
+  return whole + (change - whole > phase ? 1 : 0);
+}
+
 interface RegionMood {
   food: number;
   score: number;
@@ -72,10 +84,10 @@ interface RegionMood {
   room: number;
 }
 
-export function societyTick(tick: { kind: string }, src: SocietySources): void {
+export function societyTick(tick: { kind: string; hours?: number }, src: SocietySources): void {
   if (tick.kind !== "year") return;
   const moods = readMoods(src);
-  stepPeople(src, moods);
+  stepPeople(src, moods, Math.floor((tick.hours ?? 0) / HOURS_PER_YEAR));
   stepLand(src, moods);
 }
 
@@ -114,7 +126,7 @@ function nearest(world: SocietySources["world"], from: number, reach: number, ok
   return -1;
 }
 
-function stepPeople({ world, humans, effects, border }: SocietySources, moods: RegionMood[]): void {
+function stepPeople({ world, humans, effects, border }: SocietySources, moods: RegionMood[], year: number): void {
   const state = humans.getState();
   const before = state.population;
   const left = new Array<number>(before.length).fill(0);
@@ -163,7 +175,7 @@ function stepPeople({ world, humans, effects, border }: SocietySources, moods: R
       mood.deficit > 0
         ? -DECLINE_MAX * e.decline * clamp(mood.deficit / DEFICIT_FULL)
         : GROWTH_MAX * e.growth * clamp((mood.score - 1) / SURPLUS_FULL);
-    return Math.max(0, stay + Math.round(stay * rate)) + came[i];
+    return Math.max(0, stay + wholePeople(stay * rate, year, i)) + came[i];
   });
   humans.restore(state);
 }
