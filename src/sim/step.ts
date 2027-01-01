@@ -46,6 +46,7 @@ export function stepWorld(tick: Tick, parts: WorldParts, seed: number): void {
   geology.onTick(tick);
   // Вода после геологии: календарь мог поменять рельеф в этот же год. Плотины держат свой запас.
   withRiverDams(tick, hydrology, humans.threatState(), () => hydrology.onTick(tick));
+    if (tick.kind === "month") geology.events.stepMonth((cell) => hydrology.snowOf(cell) > 0);
   // Растительность после воды: читает климат года, воду, почвы и землепользование.
   vegetation.onTick(tick);
   // Микробы после растительности: читают покров этого года и загрязнение почв.
