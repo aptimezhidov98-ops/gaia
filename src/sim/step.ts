@@ -11,6 +11,7 @@ import type { EffectsOf } from "./effects.ts";
 import type { Geology } from "./geology.ts";
 import type { Humans } from "./humans.ts";
 import type { Hydrology } from "./hydrology.ts";
+import { meltIceSheets } from "./iceSheet.ts";
 import type { LandUse } from "./landUse.ts";
 import type { Microbes } from "./microbes.ts";
 import type { Nature } from "./nature.ts";
@@ -54,6 +55,8 @@ export function stepWorld(tick: Tick, parts: WorldParts, seed: number): void {
     if (tick.kind === "month") withRiverBlocks(hydrology, riverBlocks(geology.events, world.cells.length), water);
     else water();
   });
+  // Долгое потепление медленно съедает ледяные щиты.
+  if (tick.kind === "year") meltIceSheets(hydrology, ocean, climate);
   if (tick.kind === "month") {
     applyEvents(geology.events.stepMonth((cell) => hydrology.snowOf(cell) > 0), world.cells, vegetation, climate);
   }
