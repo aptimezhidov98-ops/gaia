@@ -139,7 +139,15 @@ export class Globe {
     this.recolor();
     this.onSelect(cellId);
   }
-
+  
+  /** Повернуть глобус к ячейке и выбрать её. */
+  focus(cellId: number): void {
+    const [x, y, z] = this.world.cells[cellId].position;
+    this.camera.position.set(x, y, z).setLength(this.camera.position.length());
+    this.controls.update();
+    this.select(cellId);
+  }
+  
   /** Переключить слой: карта, температура, осадки, вода, реки, почвы, растения, животные, люди, земля или показатели. */
   setLayer(layer: Layer): void {
     this.layer = layer;
