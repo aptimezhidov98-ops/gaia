@@ -36,6 +36,7 @@ export interface HudHandlers {
   onIndicator(indicator: number): void;
   onSave(): void;
   onLoad(): void;
+  onCloseInfo(): void;
 }
 
 export interface Hud {
@@ -70,7 +71,11 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
   const bottom = el("div", "position:absolute;left:8px;right:8px;bottom:8px;", root);
   bottom.id = "gaia-bottom";
   const info = el("div", `${panel}font-size:14px;line-height:1.4;margin-bottom:6px;`, bottom);
+    const info = el("div", `${panel}font-size:14px;line-height:1.4;margin-bottom:6px;max-height:28vh;overflow-y:auto;`, bottom);
   info.style.display = "none";
+    const close = el("button", BUTTON_CSS + "position:sticky;top:0;display:block;width:100%;padding:8px;margin-bottom:4px;background:#2f6fb0;", info);
+  close.textContent = "✕ Закрыть";
+  close.addEventListener("click", () => handlers.onCloseInfo());
 
   // Выбор группы животных: виден только в слое «Животные».
   const groupBar = el("div", "display:none;flex-wrap:wrap;gap:6px;margin-bottom:6px;", bottom);
@@ -150,6 +155,7 @@ export function createHud(root: HTMLElement, handlers: HudHandlers): Hud {
     setInfo(lines) {
       info.style.display = lines.length ? "block" : "none";
       info.replaceChildren(
+                close,
         ...lines.map((line) => {
           const d = document.createElement("div");
           d.textContent = line;
